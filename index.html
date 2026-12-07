@@ -164,6 +164,15 @@ h1,h2,h3,.hf{font-family:var(--hfont);font-weight:700;margin:0}
 .dkcell .dsec{background:rgba(0,0,0,.18);border-color:rgba(255,255,255,.25)}
 .dsec summary{cursor:pointer;font-weight:800;font-size:.85em;padding:6px 10px;list-style-position:inside}
 .dsec .dsb{padding:0 10px 8px}
+.ibtn{border:1.5px solid var(--line2,var(--line));background:var(--chipbg,var(--paper2));border-radius:8px;width:32px;height:30px;display:inline-grid;place-items:center;color:var(--ink);cursor:pointer;padding:0}
+.ibtn .i{width:16px;height:16px}.ibtn.on{background:#f2b705;border-color:#c99400;color:#3d2c00}
+.ckacts{display:inline-flex;gap:4px;align-items:center;flex-wrap:nowrap}
+.list-item.pinned .tx{font-weight:700}
+.cnt{display:inline-block;min-width:22px;padding:0 6px;border-radius:999px;background:var(--brkbg,var(--paper2));font-size:.75em;font-weight:800;text-align:center;vertical-align:middle}
+.donebox summary{cursor:pointer;padding:2px 0}
+.mainlist{border-left:6px solid var(--accent)}
+.cuwk{font-weight:800;font-size:.85em;margin:12px 0 2px;padding:4px 8px;border-radius:6px;background:var(--brkbg,var(--paper2))}
+.comingup .list-item{opacity:.92}
 .ev.asday{background:#c62828;color:#fff;font-weight:800;box-shadow:0 0 0 2px #fff}
 .ev.bday{background:#ff8fab;color:#5a1630}
 .tprog{margin:4px 8px 8px;padding-top:16px}
@@ -542,6 +551,7 @@ const IC = {
   save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
   users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>',
   door: '<path d="M3 21h18"/><path d="M6 21V3h12v18"/><circle cx="14.5" cy="12" r=".8"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   palette: '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="10" r="1.3"/><circle cx="12" cy="7" r="1.3"/><circle cx="16" cy="10" r="1.3"/><path d="M12 22a3 3 0 0 1 0-6h2a3 3 0 0 0 3-3"/>',
   cap: '<path d="M22 10 12 5 2 10l10 5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
@@ -631,7 +641,7 @@ const S = {
   ui: { tab: 'planner', week: null, view: 'week', day: 1, panel: true, offset: 0, setSec: 'look', topicCls: null, printFilter: 'all', sheet: null, modal: null },
 };
 // Remember how you like to view things (daily/weekly, open/closed sections) on this device
-const UI_KEEP = ['view', 'dayOpen', 'termOpen', 'topicView', 'hwTab', 'ckTab', 'printFilter', 'setSec', 'qaType'];
+const UI_KEEP = ['doneOpen', 'view', 'dayOpen', 'termOpen', 'topicView', 'hwTab', 'ckTab', 'printFilter', 'setSec', 'qaType'];
 function saveUi() { try { const o = {}; UI_KEEP.forEach(k => { if (S.ui[k] !== undefined) o[k] = S.ui[k]; }); localStorage.setItem('lp_ui', JSON.stringify(o)); } catch (e) { } }
 try { Object.assign(S.ui, JSON.parse(localStorage.getItem('lp_ui') || '{}')); } catch (e) { }
 const Store = {
@@ -1825,7 +1835,8 @@ function dayLessonHTML(s, c, tp, l, isNow) {
     <div class="cb"><div class="tp ${tp ? '' : 'none'}">${tp ? esc(tp.text) : 'No topic yet'}</div>
     ${asm ? `<div class="asbanwrap" style="margin:4px 0"><span class="asban">${I('alert')} <span class="grow">ASSESSMENT: ${esc(asm)}</span></span></div>` : ''}
     ${l.unfinished ? `<div class="ln small">${I('refresh')} carried over</div>` : ''}
-    ${sec('res', `${I('bag')} Print · Bring · Upload · To Do (${res.length})`, res.map(r => `<div class="ln res r-${r.type || 'print'} ${r.done ? 'done' : ''}"><span class="ic">${I(RTYPES[r.type || 'print'].i)}</span><span>${esc(r.text)}</span></div>`).join(''))}
+    <details class="dsec" data-dsec="${s.key}|res" ${open('res', true) ? 'open' : ''}><summary>${I('bag')} Print · Bring · Upload · To Do (${res.length})</summary><div class="dsb">${res.map(r => `<div class="ln res r-${r.type || 'print'} ${r.done ? 'done' : ''}"><span class="ic">${I(RTYPES[r.type || 'print'].i)}</span><span>${esc(r.text)}</span></div>`).join('')}
+      <form class="row" data-form="add-bring" style="margin-top:6px"><input type="text" id="add-bring-${s.key}" class="grow" placeholder="Add something to bring…" autocomplete="off" style="font-size:.85em"><button type="button" class="btn sm" data-act="add-bring" data-key="${s.key}" data-keepfocus>${I('plus')} Bring</button></form></div></details>
     ${sec('chk', `${I('check')} Homework to Check (${checks.length})`, checks.map(r => li('chk', 'check', esc(r.text), r.done)).join('') + outs.map(o => li('chk', 'alert', `${esc(o.title || 'Homework')}: not done – ${esc(o.codes.filter(x => !x.done).map(x => x.c).join(', '))}`)).join(''))}
     ${sec('set', `${I('pencil')} Homework Set (${sets.length})`, sets.map(r => li('set', 'pencil', `${esc(r.text)}${(dkk => dkk ? ` <span class="small">(due ${fmtD(dkk.slice(0, 10))})</span>` : r.due === 'later' ? ' <span class="small">(due date to set)</span>' : '')(resolveDue(s.c, s.key, r.due))}`)).join(''))}
     ${sec('notes', `${I('note')} Notes`, l.notes ? `<div style="white-space:pre-wrap">${esc(l.notes)}</div>` : '')}
@@ -1981,7 +1992,7 @@ function bringChecklist(key, l, title) {
   const items = (keyRow(key) === 'day' ? (l.res || []).filter(r => r.text) : resFor(key)).sort((a, b) => !!a.done - !!b.done);
   return `<div class="sh-sec"><h3 style="color:var(--c-res)">${I('bag')} ${title || 'What to Bring'}</h3>
     ${items.map(r => `<label class="item ${r.done ? 'done' : ''}"><input type="checkbox" ${r.done ? 'checked' : ''} data-act="res-toggle" data-key="${key}" data-id="${r.id}"><span class="typeTag t-${r.type || 'print'}">${RTYPES[r.type || 'print'].l}</span><span class="grow" style="color:var(--c-res)${r.done ? ';text-decoration:line-through;opacity:.6' : ''}">${esc(r.text)}</span></label>`).join('') || '<p class="muted small" style="margin:0">Nothing yet.</p>'}
-    <div class="hint">Add items in the To Do List tab.</div></div>`;
+    ${keyRow(key) !== 'day' ? `<form class="row" data-form="add-bring" style="margin-top:8px"><input type="text" id="add-bring-${key}" class="grow" placeholder="Add something to bring to this lesson…" autocomplete="off" enterkeyhint="done"><button type="button" class="btn sm pri" data-act="add-bring" data-key="${key}" data-keepfocus>${I('plus')} Add</button></form><div class="hint">It also goes on your To Do List for that week.</div>` : '<div class="hint">Add items in the To Do List tab.</div>'}</div>`;
 }
 function dueOptions(nx, cur) {
   let o = `<option value="">No due date</option>`;
@@ -2042,20 +2053,27 @@ function printData(m, filter) {
   carried.sort((a, b) => a.d < b.d ? -1 : 1);
   return { groups, carried };
 }
-function printLine(it, showDate, compact) {
+function printLine(it, showDate, compact, cuM) {
   const r = it.r, t = r.type || 'print';
   let where = '';
   if (compact && it.kind === 'les') { const c = cls(it.s.c), sp = SPECIAL[it.s.special]; where = `<span class="row nowrap small">${c ? `<span class="dot" style="background:${c.color}"></span>${esc(c.name)}` : sp ? esc(spLabel(it.s)) : esc(it.s.row.label)}</span>`; }
   else if (compact && it.kind === 'day') where = '';
   else if (it.kind === 'les') { const c = cls(it.s.c), sp = SPECIAL[it.s.special]; where = `<span class="row nowrap small">${c ? `<span class="dot" style="background:${c.color}"></span>${esc(c.name)}` : sp ? esc(spLabel(it.s)) : esc(it.s.row.label)}${showDate ? ' · ' + fmtD(it.d) : ''} · ${esc(it.s.row.label.replace('Period ', 'P'))}</span>`; }
   else if (it.kind === 'day') where = `<span class="small muted">Day to do${showDate ? ' · ' + fmtD(it.d) : ''}</span>`;
-  else where = `<span class="small muted">${showDate ? 'Week of ' + fmtDM(it.wk) : 'This week'}</span>`;
+  else if (it.wk === 'later') where = r.cls && cls(r.cls) ? `<span class="row nowrap small"><span class="dot" style="background:${cls(r.cls).color}"></span>${esc(cls(r.cls).name)}</span>` : '';
+  else where = r.cls && cls(r.cls) ? `<span class="row nowrap small"><span class="dot" style="background:${cls(r.cls).color}"></span>${esc(cls(r.cls).name)}${showDate ? ' · week of ' + fmtDM(it.wk) : ''}</span>` : `<span class="small muted">${showDate ? 'Week of ' + fmtDM(it.wk) : ''}</span>`;
   const act = it.kind !== 'ext' ? `data-act="res-toggle" data-key="${it.key}" data-id="${r.id}"` : `data-act="extra-toggle" data-v="${it.wk}" data-id="${r.id}"`;
   const del = it.kind === 'ext' ? `<button class="x" data-act="extra-del" data-v="${it.wk}" data-id="${r.id}" aria-label="Delete">${I('x')}</button>` : '';
-  const pp = !r.done && !String(r.id).startsWith('tb_') ? `<button class="btn sm" data-act="postpone" data-dir="-1" data-kind="${it.kind}" data-key="${it.key || ''}" data-v="${it.wk || ''}" data-id="${r.id}" title="Move back a week">${I('left')} Back a Week</button><button class="btn sm" data-act="postpone" data-kind="${it.kind}" data-key="${it.key || ''}" data-v="${it.wk || ''}" data-id="${r.id}" title="Move to next week">${I('right')} Postpone</button>` : '';
+  const virt = String(r.id).startsWith('tb_'), da = `data-kind="${it.kind}" data-key="${it.key || ''}" data-v="${it.wk || ''}" data-id="${r.id}"`;
+  const toNow = cuM && it.kind === 'ext' && !r.done ? `<button class="btn sm" data-act="ck-now" ${da} data-to="${cuM}" title="Move onto this week's list">${I('up')} This Week</button>` : '';
+  const pp = !r.done && !virt && !cuM ? `<button class="ibtn" data-act="postpone" data-dir="-1" ${da} title="Move back a week">${I('left')}</button><button class="ibtn" data-act="postpone" ${da} title="Postpone to next week">${I('right')}</button>` : '';
+  const ed = !virt ? `<button class="ibtn" data-act="ck-edit" ${da} title="Edit">${I('edit')}</button>` : '';
+  const star = !virt && !r.done ? `<button class="ibtn ${r.pin ? 'on' : ''}" data-act="ck-pin" ${da} title="${r.pin ? 'Remove star' : 'Star – keep at the top'}">${I('star')}</button>` : '';
+  const editing = S.ui.ckEdit === r.id + '|' + (it.key || it.wk || '');
   const dated = it.kind === 'les' || it.kind === 'day';
   const open = compact && (S.ui.ckOpen || {})[r.id + (it.key || '')], det = compact && dated ? `<div class="small muted" style="padding:0 6px 8px 37px">${I('calendar')} ${fmtLong(it.d)}${it.kind === 'les' ? ` · ${esc(it.s.row.label)} <button class="btn sm" data-act="open" data-v="${it.key}" style="margin-left:6px">Open lesson</button>` : ' · day to do'}</div>` : '';
-  return `<div class="list-item ${r.done ? 'done' : ''}" style="${open ? 'border-bottom:0' : ''}"><input type="checkbox" ${r.done ? 'checked' : ''} ${act}><span class="typeTag t-${t}">${I(RTYPES[t].i)} ${RTYPES[t].l}</span><span class="tx grow" ${compact && dated ? `data-act="ck-open" data-v="${r.id + (it.key || '')}" style="cursor:pointer"` : ''}>${esc(r.text)}${compact && dated ? ` <span class="small muted">${I(open ? 'up' : 'down')}</span>` : ''}</span>${where}${pp}${del}</div>${open ? det : ''}`;
+  if (editing) return `<form class="list-item" data-form="ck-save"><span class="typeTag t-${t}">${I(RTYPES[t].i)} ${RTYPES[t].l}</span><input type="text" id="ck-edit-text" class="grow" value="${esc(r.text)}" autocomplete="off"><select id="ck-edit-type">${Object.entries(RTYPES).map(([k, v]) => `<option value="${k}" ${t === k ? 'selected' : ''}>${v.l}</option>`).join('')}</select>${it.kind === 'ext' ? `<select id="ck-edit-cls"><option value="">No class</option>${(cfg().classes || []).map(c => `<option value="${c.id}" ${r.cls === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${weekSelect('ck-edit-week', targetWeek(), it.wk === 'later' ? 'later' : (it.wk < targetWeek() ? targetWeek() : it.wk))}` : ''}<button type="button" class="btn sm pri" data-act="ck-save" ${da}>Save</button><button type="button" class="btn sm" data-act="ck-cancel">Cancel</button></form>`;
+  return `<div class="list-item ${r.done ? 'done' : ''} ${r.pin && !r.done ? 'pinned' : ''}" style="${open ? 'border-bottom:0' : ''}"><input type="checkbox" ${r.done ? 'checked' : ''} ${act}><span class="typeTag t-${t}">${I(RTYPES[t].i)} ${RTYPES[t].l}</span><span class="tx grow" ${compact && dated ? `data-act="ck-open" data-v="${r.id + (it.key || '')}" style="cursor:pointer"` : ''}>${esc(r.text)}${compact && dated ? ` <span class="small muted">${I(open ? 'up' : 'down')}</span>` : ''}</span>${where}<span class="ckacts">${toNow}${star}${ed}${pp}${del}</span></div>${open ? det : ''}`;
 }
 function outTodo(m) {
   const end = addDays(m, 6), rows = outsAll().filter(x => keyDate(x.key) <= end).map(x => ({ ...x, left: x.o.codes.filter(c => !c.done).map(c => c.c) })).filter(x => x.left.length);
@@ -2068,6 +2086,10 @@ function dueLaterTodo(m) {
   return hwIndex().sets.filter(r => r.it.due === 'later' && (cur || keyDate(r.src) <= end) && !isDraft(r.src)).filter(r => { const k = r.it.hid || r.it.id; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 function emailTodo(m) { const em = buildEmails(m, false); return em.length ? { n: em.length, done: !!(S.docs['W_' + m] || {}).emailDone } : null; }
+// Weeks you can put a to do item on: this week, the coming school weeks, or "later" (no week yet)
+function weekChoices(m) { const out = [m]; let w = m; for (let i = 0; i < 24; i++) { w = nextSchoolWeek(w); if (!out.includes(w)) out.push(w); } return out; }
+function weekChoiceLabel(m, w) { if (w === 'later') return 'Later – no week yet'; if (w === m) return 'This week (' + fmtDM(w) + ')'; const wi = weekInfo(w), nx = nextSchoolWeek(m); return (w === nx ? 'Next week · ' : '') + (wi ? `${(wi.term.name.match(/Term\s*(\d)/i) || [])[1] ? 'T' + wi.term.name.match(/Term\s*(\d)/i)[1] : wi.term.name.replace(/\s*\d{4}$/, '')} Wk ${wi.n}${wi.letter} · ` : '') + fmtDM(w); }
+const weekSelect = (id, m, sel) => `<select id="${id}">${[...weekChoices(m), 'later'].map(w => `<option value="${w}" ${sel === w ? 'selected' : ''}>${esc(weekChoiceLabel(m, w))}</option>`).join('')}</select>`;
 function checklistAdd(m) {
   const pf = S.ui.pf = S.ui.pf || { type: 'print', cls: '', lesson: '', custom: '' };
   const all = pf.cls ? (realAll(pf.cls) || []) : [];
@@ -2082,7 +2104,8 @@ function checklistAdd(m) {
     ${pf.type === 'bring' ? `<h3 style="margin-top:10px">Class & Lesson <span class="hint">(optional)</span></h3>
     <div class="row"><select data-pf="cls"><option value="">No class (just this week's list)</option>${(cfg().classes || []).map(c => `<option value="${c.id}" ${pf.cls === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
     ${pf.cls ? `<select data-pf="lesson"><option value="" ${!pf.lesson ? 'selected' : ''}>Just this week's list</option>${thisWk.length ? `<optgroup label="This week">${thisWk.map(lo).join('')}</optgroup>` : ''}${nextWk.length ? `<optgroup label="Next week">${nextWk.map(lo).join('')}</optgroup>` : ''}<option value="__custom" ${pf.lesson === '__custom' ? 'selected' : ''}>Custom date…</option></select>` : ''}
-    ${pf.cls && pf.lesson === '__custom' ? `<input type="date" data-pf="custom" value="${pf.custom || ''}">` : ''}</div>` : `<p class="hint" style="margin-top:8px">${RTYPES[pf.type].l} items go on this week's To Do List.</p>`}
+    ${pf.cls && pf.lesson === '__custom' ? `<input type="date" data-pf="custom" value="${pf.custom || ''}">` : ''}</div>` : ''}
+    ${!(pf.type === 'bring' && pf.cls && pf.lesson) ? `<h3 style="margin-top:10px">Which week?</h3><div class="row">${weekSelect('pf-week', m, S.ui.pfWeek || m)}<span class="hint">It shows on your main To Do List in that week. Choose “Later” to keep it in Coming Up until you decide.</span></div>` : '<p class="hint" style="margin-top:8px">It shows on the To Do List in the week of that lesson.</p>'}
     <h3 style="margin-top:10px">To Do Item</h3>
     <div class="row nowrap"><input type="text" id="add-extra" class="grow" placeholder="${pf.type === 'bring' ? 'What do you need to bring? e.g. Trolleys' : 'e.g. Worksheet 3 × 28 copies, email parents…'}" enterkeyhint="enter" autocomplete="off"><button type="button" class="btn pri" data-act="pf-add" data-v="${m}" data-keepfocus>${I('check')} Enter</button></div>
     ${pf.type === 'bring' ? '<p class="hint">Bring items with a class and lesson also show in that lesson on the planner.</p>' : ''}</form>`;
@@ -2095,20 +2118,34 @@ function checklistList(m, compact) {
   const total = all.length + (et ? 1 : 0) + (ot ? 1 : 0) + dl.length, done = all.filter(x => x.r.done).length + (et && et.done ? 1 : 0) + (ot && ot.done ? 1 : 0);
   return `<div class="card"><div class="row">${compact ? '<h3 class="grow">This Week’s To Do List</h3>' : `<div class="chips grow">${[['all', 'Everything'], ['print', 'Print'], ['bring', 'Bring'], ['upload', 'Upload'], ['todo', 'To Do']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="pfilter" data-v="${k}">${k !== 'all' ? I(RTYPES[k].i) + ' ' : ''}${l}</button>`).join('')}</div>`}<strong>${done}/${total} done</strong></div>
   <div class="progress" style="margin-top:8px"><div style="width:${total ? done / total * 100 : 0}%"></div></div></div>
-  ${et ? `<div class="card"><div class="list-item ${et.done ? 'done' : ''}"><input type="checkbox" ${et.done ? 'checked' : ''} data-act="email-done" data-v="${m}"><span class="typeTag t-todo">${I('mail')} Email</span><span class="tx grow">Send the homework reminder email${et.n > 1 ? `s (${et.n} classes)` : ''}</span><button class="btn sm" data-act="goto-email">Open Emails</button></div></div>` : ''}
+  ${et || ot || dl.length ? `<div class="card" style="border-left:6px solid var(--c-set)"><h3>${I('bell')} Reminders</h3>` : ''}
+  ${et ? `<div><div class="list-item ${et.done ? 'done' : ''}"><input type="checkbox" ${et.done ? 'checked' : ''} data-act="email-done" data-v="${m}"><span class="typeTag t-todo">${I('mail')} Email</span><span class="tx grow">Send the homework reminder email${et.n > 1 ? `s (${et.n} classes)` : ''}</span><button class="btn sm" data-act="goto-email">Open Emails</button></div></div>` : ''}
   ${(() => { const bd = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(m, i)).flatMap(d => bdaysOn(d).map(x => ({ ...x, d }))); return bd.length && f === 'all' ? `<div class="card" style="border-left:6px solid #ff8fab"><h3>${I('party')} Birthdays This Week</h3>${bd.map(x => `<div class="list-item"><span class="tx grow"><strong>${esc(x.who)}</strong></span><span class="small">${fmtLong(x.d)}</span></div>`).join('')}</div>` : ''; })()}
-  ${dl.length ? `<div class="card" style="border-left:6px solid var(--c-set)"><h3>${I('pencil')} Homework Due Dates to Set</h3>${dl.map(r => `<div class="list-item"><span class="typeTag t-todo">${I('calendar')} Due date</span><span class="tx grow">Choose a due date for “${esc(r.it.text)}”</span><span class="row nowrap small">${cls(r.cid) ? `<span class="dot" style="background:${cls(r.cid).color}"></span>${esc(cls(r.cid).name)} · ` : ''}set ${fmtD(keyDate(r.src))}</span><button class="btn sm" data-act="open" data-v="${r.src}">Set Date</button></div>`).join('')}</div>` : ''}
-  ${ot ? `<div class="card"><div class="list-item ${ot.done ? 'done' : ''}" style="align-items:flex-start"><input type="checkbox" ${ot.done ? 'checked' : ''} data-act="outemail-done" data-v="${m}"><span class="typeTag t-todo">${I('mail')} Email</span><span class="tx grow">Email students about outstanding homework (${ot.n} student${ot.n === 1 ? '' : 's'})<br><span class="small muted">${ot.rows.map(x => `${esc((cls(x.cid) || {}).name || '')} – ${esc(x.o.title)}: ${esc(x.left.join(', '))}`).join('<br>')}</span></span><button class="btn sm" data-act="goto-out">Open</button></div></div>` : ''}
-  ${carried.length ? `<div class="card" style="border-left:6px solid var(--accent)"><h3>${I('refresh')} Carried Over – Not Ticked Off Yet</h3>${carried.map(it => printLine(it, true)).join('')}</div>` : ''}
-  ${(() => { const wk = [...(groups._week || []), ...days.flatMap(d => groups[d] || [])].sort((a, b) => (!!a.r.done - !!b.r.done) || ((a.d || '0') < (b.d || '0') ? -1 : (a.d || '0') > (b.d || '0') ? 1 : 0)); return `<div class="card"><h3>This Week</h3>${wk.map(it => printLine(it, false, true)).join('') || '<p class="muted small">Nothing on your list yet.</p>'}${wk.some(it => it.kind === 'les' || it.kind === 'day') ? '<p class="hint" style="margin:6px 0 0">Tap an item to see its date and lesson.</p>' : ''}
-    ${compact ? '' : `<form class="row quickadd" data-form="quick-add" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><select id="qa-type">${Object.entries(RTYPES).map(([k, v]) => `<option value="${k}" ${(S.ui.qaType || 'todo') === k ? 'selected' : ''}>${v.l}</option>`).join('')}</select><input type="text" id="qa-text" class="grow" placeholder="Quick add an item to this week…" autocomplete="off" enterkeyhint="done"><button type="button" class="btn pri" data-act="quick-add" data-v="${m}" data-keepfocus>${I('plus')} Add</button></form>`}</div>`; })()}
+  ${dl.length ? `<div><div class="small" style="font-weight:800;margin-top:6px">${I('pencil')} Homework due dates to set</div>${dl.map(r => `<div class="list-item"><span class="typeTag t-todo">${I('calendar')} Due date</span><span class="tx grow">Choose a due date for “${esc(r.it.text)}”</span><span class="row nowrap small">${cls(r.cid) ? `<span class="dot" style="background:${cls(r.cid).color}"></span>${esc(cls(r.cid).name)} · ` : ''}set ${fmtD(keyDate(r.src))}</span><button class="btn sm" data-act="open" data-v="${r.src}">Set Date</button></div>`).join('')}</div>` : ''}
+  ${ot ? `<div><div class="list-item ${ot.done ? 'done' : ''}" style="align-items:flex-start"><input type="checkbox" ${ot.done ? 'checked' : ''} data-act="outemail-done" data-v="${m}"><span class="typeTag t-todo">${I('mail')} Email</span><span class="tx grow">Email students about outstanding homework (${ot.n} student${ot.n === 1 ? '' : 's'})<br><span class="small muted">${ot.rows.map(x => `${esc((cls(x.cid) || {}).name || '')} – ${esc(x.o.title)}: ${esc(x.left.join(', '))}`).join('<br>')}</span></span><button class="btn sm" data-act="goto-out">Open</button></div></div>` : ''}
+  ${et || ot || dl.length ? '</div>' : ''}
+  ${(() => {
+    const wk = [...(groups._week || []), ...days.flatMap(d => groups[d] || [])], live = [...carried.filter(x => !x.r.done), ...wk];
+    const byDate = (a, b) => ((a.d || '0') < (b.d || '0') ? -1 : (a.d || '0') > (b.d || '0') ? 1 : 0);
+    const todo = live.filter(x => !x.r.done).sort((a, b) => (!!b.r.pin - !!a.r.pin) || byDate(a, b)), doneL = live.filter(x => x.r.done);
+    return `<div class="card mainlist"><div class="row"><h2 class="grow" style="margin:0">${I('check')} This Week <span class="cnt">${todo.length} to do</span></h2></div>
+      ${todo.map(it => printLine(it, carried.includes(it), true)).join('') || '<p class="muted small" style="margin:8px 0">All done for this week!</p>'}
+      ${doneL.map(it => printLine(it, false, true)).join('')}
+      ${compact ? '' : `<form class="row quickadd" data-form="quick-add" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><select id="qa-type">${Object.entries(RTYPES).map(([k, v]) => `<option value="${k}" ${(S.ui.qaType || 'todo') === k ? 'selected' : ''}>${v.l}</option>`).join('')}</select><select id="qa-cls"><option value="">No class</option>${(cfg().classes || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>${weekSelect('qa-week', m, S.ui.qaWeek && S.ui.qaWeek !== 'later' && S.ui.qaWeek < m ? m : (S.ui.qaWeek || m))}<input type="text" id="qa-text" class="grow" style="min-width:180px" placeholder="Add an item…" autocomplete="off" enterkeyhint="done"><button type="button" class="btn pri" data-act="quick-add" data-v="${m}" data-keepfocus>${I('plus')} Add</button></form>`}</div>`;
+  })()}
   ${!total ? `<div class="card muted">Nothing on your To Do List for this week yet.</div>` : ''}
-  ${comingUp(m, f)}`;
+  ${comingUp(m, f, compact)}`;
 }
-function comingUp(m, f) {
-  const n = nextSchoolWeek(m), { groups } = printData(n, f), items = Object.entries(groups).flatMap(([d, g]) => g.filter(x => !x.r.done));
-  if (!items.length) return '';
-  return `<div class="card" style="opacity:.92"><h3>${I('calendar')} Coming Up Next Week (${fmtDM(n)})</h3>${items.map(it => printLine(it, true)).join('')}</div>`;
+// Second list: everything planned for coming weeks, grouped by week, plus items with no week yet
+function comingUp(m, f, compact) {
+  const want = t => f === 'all' || (t || 'print') === f, weeks = weekChoices(m).slice(1, compact ? 2 : 13), blocks = [];
+  weeks.forEach(n => { const { groups } = printData(n, f), items = Object.values(groups).flat().filter(x => !x.r.done && (x.kind !== 'ext' || x.wk === n)); if (items.length) blocks.push([n, items]); });
+  const later = ((S.docs.W_later || {}).extras || []).filter(x => x.text && !x.done && want(x.type)).map(x => ({ kind: 'ext', wk: 'later', d: '', r: x }));
+  if (!blocks.length && !later.length) return compact ? '' : `<div class="card"><h2 style="margin:0">${I('calendar')} Coming Up</h2><p class="muted small">Nothing planned for the coming weeks yet. When you add an item, choose a later week or “Later – no week yet” to put it here.</p></div>`;
+  const n2 = blocks.reduce((a, b) => a + b[1].length, 0) + later.length;
+  return `<div class="card comingup"><div class="row"><h2 class="grow" style="margin:0">${I('calendar')} Coming Up <span class="cnt">${n2}</span></h2>${compact ? '' : '<span class="hint">These move onto This Week when their week arrives.</span>'}</div>
+    ${blocks.map(([n, items]) => `<div class="cuwk">${esc(weekChoiceLabel(m, n))}</div>${items.map(it => printLine(it, false, true, m)).join('')}`).join('')}
+    ${later.length ? `<div class="cuwk">Later – no week yet</div>${later.map(it => printLine(it, false, true, m)).join('')}` : ''}</div>`;
 }
 function renderPrint() {
   const m = targetWeek(), days = [0, 1, 2, 3, 4].map(i => addDays(m, i)), tab = S.ui.ckTab || 'list';
@@ -2940,7 +2977,7 @@ document.addEventListener('click', e => {
 });
 function handleAct(a, v, id, el, key) {
   switch (a) {
-    case 'tab': if (v === 'topics') S.ui.perFnOpen = false; if (v === 'print' && S.ui.tab !== 'print') { S.ui.week = pickStartWeek(); S.ui.offset = 0; } S.ui.tab = v; S.ui.sheet = null; applyTheme(); render(); window.scrollTo(0, 0); break;
+    case 'tab': S.ui.qaWeek = null; S.ui.pfWeek = null; if (v === 'topics') S.ui.perFnOpen = false; if (v === 'print' && S.ui.tab !== 'print') { S.ui.week = pickStartWeek(); S.ui.offset = 0; } S.ui.tab = v; S.ui.sheet = null; applyTheme(); render(); window.scrollTo(0, 0); break;
     case 'toggle-panel': S.ui.panel = !S.ui.panel; render(); break;
     case 'week': S.ui.week = v; if (window.innerWidth < 1000) S.ui.panel = false; applyTheme(); render(); break;
     case 'wk-step': S.ui.week = addDays(S.ui.week, 7 * +v); applyTheme(); render(); break;
@@ -3019,7 +3056,7 @@ function handleAct(a, v, id, el, key) {
     case 'bday-add': { const who = (($('#bday-who') || {}).value || '').trim(), dd = +(($('#bday-d') || {}).value || 0), mm = ($('#bday-m') || {}).value; if (!who || !dd || dd > 31) { toast('Add a name and day'); break; } updCfg(c => { c.birthdays = [...(c.birthdays || []), { id: nid(), who, md: mm + '-' + pad(dd) }]; }); $('#bday-who').value = ''; $('#bday-d').value = ''; toast('Birthday added'); break; }
     case 'bday-del': updCfg(c => { c.birthdays = (c.birthdays || []).filter(x => x.id !== id); }); break;
     case 'conf-try': confettiBurst(); return 'partial';
-    case 'quick-add': { const inp = $('#qa-text'), x = (inp && inp.value || '').trim(), ty = ($('#qa-type') || {}).value || 'todo'; if (!x) { inp && inp.focus(); break; } S.ui.qaType = ty; upd('W_' + v, w => { w.extras = [...(w.extras || []), { id: nid(), text: x, type: ty }]; }); inp.value = ''; setTimeout(() => { const i2 = $('#qa-text'); if (i2) i2.focus(); }, 30); toast('Added'); break; }
+    case 'quick-add': { const inp = $('#qa-text'), x = (inp && inp.value || '').trim(), ty = ($('#qa-type') || {}).value || 'todo'; if (!x) { inp && inp.focus(); break; } S.ui.qaType = ty; const qc = ($('#qa-cls') || {}).value || '', qw = ($('#qa-week') || {}).value || v; S.ui.qaWeek = qw; upd('W_' + qw, w => { w.extras = [...(w.extras || []), { id: nid(), text: x, type: ty, ...(qc ? { cls: qc } : {}) }]; }); inp.value = ''; setTimeout(() => { const i2 = $('#qa-text'); if (i2) i2.focus(); }, 30); toast(qw === v ? 'Added to this week' : 'Added to Coming Up – ' + weekChoiceLabel(v, qw)); break; }
     case 'copy-open': { const n = (seqDoc(S.ui.topicCls).topics || []).length; S.ui.cp = { ...(S.ui.cp || {}), from: 0, upto: Math.max(0, n - 1) }; S.ui.modal = { type: 'copyto' }; break; }
     case 'copy-one': { const i2 = (seqDoc(S.ui.topicCls).topics || []).findIndex(t => t.id === id); S.ui.cp = { ...(S.ui.cp || {}), from: i2, upto: i2 }; S.ui.modal = { type: 'copyto' }; break; }
     case 'cp-all': S.ui.cp.from = 0; S.ui.cp.upto = Math.max(0, (seqDoc(S.ui.topicCls).topics || []).length - 1); break;
@@ -3034,6 +3071,26 @@ function handleAct(a, v, id, el, key) {
       else updSeq(f.to, sd => { if (!sd.topics.length && !sd.startKey) sd.startKey = (realAll(f.to) || []).find(k => keyDate(k) >= todayIso()) || ''; sd.topics.push(...objs); });
       S.ui.modal = null; toast(`Copied ${objs.length} topic${objs.length === 1 ? '' : 's'} to ${cls(f.to).name}`); break;
     }
+    case 'ck-edit': S.ui.ckEdit = id + '|' + (el.dataset.key || el.dataset.v || ''); setTimeout(() => { const x = $('#ck-edit-text'); if (x) { x.focus(); x.select(); } }, 40); break;
+    case 'ck-cancel': S.ui.ckEdit = null; break;
+    case 'ck-save': { const tx2 = (($('#ck-edit-text') || {}).value || '').trim(), ty = ($('#ck-edit-type') || {}).value; if (!tx2) break; const kind = el.dataset.kind, fx = x => { if (x.id === id) { x.text = tx2; if (ty) x.type = ty; } };
+      if (kind === 'ext') {
+        const nw = ($('#ck-edit-week') || {}).value || v, nc = ($('#ck-edit-cls') || {}).value || '';
+        let item; upd('W_' + v, w => { (w.extras || []).forEach(fx); item = (w.extras || []).find(x => x.id === id); if (item) { if (nc) item.cls = nc; else delete item.cls; } if (nw !== v) w.extras = (w.extras || []).filter(x => x.id !== id); });
+        if (nw !== v && item) upd('W_' + nw, w => { w.extras = [...(w.extras || []), item]; });
+      } else updL(el.dataset.key, l => (l.res || []).forEach(fx));
+      S.ui.ckEdit = null; toast('Saved'); break; }
+    case 'ck-now': { let item; upd('W_' + v, w => { item = (w.extras || []).find(x => x.id === id); w.extras = (w.extras || []).filter(x => x.id !== id); }); if (item) upd('W_' + el.dataset.to, w => { w.extras = [...(w.extras || []), item]; }); toast('Moved onto this week'); break; }
+    case 'ck-pin': { const kind = el.dataset.kind, fx = x => { if (x.id === id) x.pin = !x.pin; }; if (kind === 'ext') upd('W_' + v, w => (w.extras || []).forEach(fx)); else updL(el.dataset.key, l => (l.res || []).forEach(fx)); break; }
+    case 'ck-bring-over': { const m2 = v, { carried } = printData(m2, 'all'), moved = [];
+      carried.filter(x => !x.r.done && !String(x.r.id).startsWith('tb_')).forEach(it => {
+        let item; if (it.kind === 'ext') { if (it.wk === m2) return; upd('W_' + it.wk, w => { item = (w.extras || []).find(x => x.id === it.r.id); w.extras = (w.extras || []).filter(x => x.id !== it.r.id); }); }
+        else updL(it.key, l => { item = (l.res || []).find(x => x.id === it.r.id); l.res = (l.res || []).filter(x => x.id !== it.r.id); });
+        if (item) moved.push({ ...item, done: false, ...(it.kind === 'les' && it.s && it.s.c ? { cls: it.s.c } : {}) });
+      });
+      if (moved.length) upd('W_' + m2, w => { w.extras = [...(w.extras || []), ...moved]; }); toast(`Moved ${moved.length} item${moved.length === 1 ? '' : 's'} to this week`); break; }
+    case 'ck-tick-over': confirmBox('Tick off all overdue items?', 'Everything in Overdue will be marked as done. You can undo this.', 'Tick All Off', () => { const { carried } = printData(targetWeek(), 'all'); carried.filter(x => !x.r.done).forEach(it => { const fx = x => { if (x.id === it.r.id) x.done = true; }; if (it.kind === 'ext') upd('W_' + it.wk, w => (w.extras || []).forEach(fx)); else if (String(it.r.id).startsWith('tb_')) updL(it.key, l => { l.tbDone = { ...(l.tbDone || {}), [it.r.id.slice(3)]: true }; }); else updL(it.key, l => (l.res || []).forEach(fx)); }); }); break;
+    case 'add-bring': { const k2 = el.dataset.key, inp = document.getElementById('add-bring-' + k2), xs = splitItems(inp && inp.value); if (!xs.length) { inp && inp.focus(); break; } updL(k2, l => { l.res = [...(l.res || []), ...xs.map(x => ({ id: nid(), text: x, type: 'bring' }))]; }); inp.value = ''; toast(xs.length > 1 ? `${xs.length} items added` : 'Added to What to Bring'); break; }
     case 'tb-del': forGroup(S.ui.topicCls, sd => { const t = sd.topics.find(x => x.id === id); if (!t) return; const b = bringsOf(t); b.splice(+v || 0, 1); if (b.length) t.bring = b; else delete t.bring; }); break;
     case 'list-del': listUpd(key, el.dataset.list, id, (it, l) => { l[el.dataset.list] = l[el.dataset.list].filter(x => x.id !== id); }); break;
     case 'res-toggle': if (id.startsWith('tb_')) updL(el.dataset.key, l => { l.tbDone = l.tbDone || {}; l.tbDone[id.slice(3)] = !l.tbDone[id.slice(3)]; }); else listUpd(el.dataset.key, 'res', id, it => { it.done = !it.done; }); checkConfetti(); break;
@@ -3103,7 +3160,7 @@ function handleAct(a, v, id, el, key) {
         target = (realAll(pf.cls) || []).find(k => keyDate(k) === pf.custom) || pf.custom + '_day';
       }
       if (target) { updL(target, l => { l.res = l.res || []; l.res.push(it); }); toast('Added' + (pf.cls ? ' for ' + cls(pf.cls).name : '') + ' · ' + fmtD(keyDate(target)) + (mondayOf(keyDate(target)) !== (v || targetWeek()) ? ' (on that week\u2019s list)' : '')); }
-      else { upd('W_' + (v || targetWeek()), w => { w.extras = w.extras || []; w.extras.push(it); }); toast("Added to this week's list"); }
+      else { const wk = ($('#pf-week') || {}).value || v || targetWeek(); if (pf.cls) it.cls = pf.cls; S.ui.pfWeek = wk; upd('W_' + wk, w => { w.extras = w.extras || []; w.extras.push(it); }); toast(wk === targetWeek() ? "Added to this week's list" : 'Added – ' + weekChoiceLabel(targetWeek(), wk)); }
       inp.value = ''; S.ui.pf = { type: pf.type, cls: '', lesson: '', custom: '' }; break;
     }
     case 'extra-toggle': upd('W_' + v, w => { const x = (w.extras || []).find(x => x.id === id); if (x) x.done = !x.done; }); checkConfetti(); break;
@@ -3455,6 +3512,7 @@ document.addEventListener('keydown', e => {
   if (typing || (k !== 'z' && k !== 'y')) return;
   e.preventDefault(); if (k === 'y' || e.shiftKey) doRedo(); else doUndo();
 });
+document.addEventListener('toggle', e => { if (e.target.id === 'doneBox') { S.ui.doneOpen = e.target.open; saveUi(); } }, true);
 document.addEventListener('toggle', e => { const ds = e.target.dataset && e.target.dataset.dsec; if (ds) { S.ui.dayOpen = S.ui.dayOpen || {}; S.ui.dayOpen[ds] = e.target.open; saveUi(); } }, true);
 document.addEventListener('toggle', e => { if (e.target.id === 'pasteBox') S.ui.pasteOpen = e.target.open; if (e.target.id === 'perFnBox') S.ui.perFnOpen = e.target.open; }, true);
 window.addEventListener('change', () => { if (S.batch && S.batch.label === 'change') endBatch(); });
@@ -3532,7 +3590,7 @@ document.addEventListener('pointerdown', e => {
 const PLANNER_URL = 'https://claude.ai/artifact/KU9QgvPMBsXD465MuK5tdR';
 // Website version only: the Google OAuth client ID (leave empty for the claude.ai version)
 const GOOGLE_CLIENT_ID = '744170181576-ngotngduq5a2kh882pfi2dbgid03din1.apps.googleusercontent.com';
-const BUILD = '2026-11-23b', WIPE_ON_NEW_BUILD = false;
+const BUILD = '2026-12-08b', WIPE_ON_NEW_BUILD = false;
 function wipeAll() { Object.keys(S.docs).forEach(k => { delete S.docs[k]; Store.save(k); }); try { Object.keys(localStorage).filter(k => k.startsWith('lp_dis_')).forEach(k => localStorage.removeItem(k)); } catch (e) { } }
 function addHeadstart(c) {
   if (c.hs26 || (c.terms || []).some(t => /headstart/i.test(t.name))) { c.hs26 = true; return false; }
