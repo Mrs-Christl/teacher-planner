@@ -171,6 +171,8 @@ h1,h2,h3,.hf{font-family:var(--hfont);font-weight:700;margin:0}
 .cnt{display:inline-block;min-width:22px;padding:0 6px;border-radius:999px;background:var(--brkbg,var(--paper2));font-size:.75em;font-weight:800;text-align:center;vertical-align:middle}
 .donebox summary{cursor:pointer;padding:2px 0}
 .mainlist{border-left:6px solid var(--accent)}
+.chip.qa-type.qt-print .i{color:#3f57d6}.chip.qa-type.qt-bring .i{color:#c46a10}.chip.qa-type.qt-upload .i{color:#12847a}.chip.qa-type.qt-todo .i{color:#7a4fb5}
+.chip.qa-type.on .i{color:#fff}.chip.qa-type.on.qt-print{background:#3f57d6;border-color:#3f57d6;color:#fff}.chip.qa-type.on.qt-bring{background:#c46a10;border-color:#c46a10;color:#fff}.chip.qa-type.on.qt-upload{background:#12847a;border-color:#12847a;color:#fff}.chip.qa-type.on.qt-todo{background:#7a4fb5;border-color:#7a4fb5;color:#fff}
 .cuwk{font-weight:800;font-size:.85em;margin:12px 0 2px;padding:4px 8px;border-radius:6px;background:var(--brkbg,var(--paper2))}
 .comingup .list-item{opacity:.92}
 .ev.asday{background:#c62828;color:#fff;font-weight:800;box-shadow:0 0 0 2px #fff}
@@ -1703,7 +1705,7 @@ function renderPlanner() {
   g += `</div>`;
   const lb = cfg().lastBackup, bkDue = cfg().setupDone && (!lb || daysBetween(lb, today) >= 14);
   const bk = bkDue ? `<div class="bn" style="margin-bottom:10px">${I('download')}<span class="grow small"><strong>Time for a backup.</strong> ${lb ? `Your last backup was ${fmtD(lb)}.` : 'You haven\u2019t made a backup yet.'} It keeps a safe copy of everything in your planner.</span><button class="btn pri sm" data-act="backup-file">Download Backup</button></div>` : '';
-  return head + bk + funRow(shown, view) + legend() + g + `<div style="margin-top:14px"><div class="row" style="margin-bottom:6px"><h2 class="grow hf" style="font-size:1.7em">To Do List</h2><button class="btn ${S.ui.planAdd ? 'pri' : ''}" data-act="plan-add-toggle">${I('plus')} Add a To Do Item</button></div>${S.ui.planAdd ? checklistAdd(m) : ''}${checklistList(m, true)}</div>` + weekNotes(m);
+  return head + bk + funRow(shown, view) + legend() + g + `<div style="margin-top:14px"><div class="row" style="margin-bottom:6px"><h2 class="grow hf" style="font-size:1.7em">To Do List</h2><button class="btn ${S.ui.planAdd ? 'pri' : ''}" data-act="plan-add-toggle">${I('plus')} Add a To Do Item</button></div>${S.ui.planAdd ? `<div class="card">${quickAddForm(m)}</div>` : ''}${checklistList(m, true)}</div>` + weekNotes(m);
 }
 /* ---------- Bible verse for the day (KJV) ---------- */
 const VERSES = {
@@ -2131,10 +2133,22 @@ function checklistList(m, compact) {
     return `<div class="card mainlist"><div class="row"><h2 class="grow" style="margin:0">${I('check')} This Week <span class="cnt">${todo.length} to do</span></h2></div>
       ${todo.map(it => printLine(it, carried.includes(it), true)).join('') || '<p class="muted small" style="margin:8px 0">All done for this week!</p>'}
       ${doneL.map(it => printLine(it, false, true)).join('')}
-      ${compact ? '' : `<form class="row quickadd" data-form="quick-add" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><select id="qa-type">${Object.entries(RTYPES).map(([k, v]) => `<option value="${k}" ${(S.ui.qaType || 'todo') === k ? 'selected' : ''}>${v.l}</option>`).join('')}</select><select id="qa-cls"><option value="">No class</option>${(cfg().classes || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>${weekSelect('qa-week', m, S.ui.qaWeek && S.ui.qaWeek !== 'later' && S.ui.qaWeek < m ? m : (S.ui.qaWeek || m))}<input type="text" id="qa-text" class="grow" style="min-width:180px" placeholder="Add an item…" autocomplete="off" enterkeyhint="done"><button type="button" class="btn pri" data-act="quick-add" data-v="${m}" data-keepfocus>${I('plus')} Add</button></form>`}</div>`;
+      ${compact ? '' : quickAddForm(m)}</div>`;
   })()}
   ${!total ? `<div class="card muted">Nothing on your To Do List for this week yet.</div>` : ''}
   ${comingUp(m, f, compact)}`;
+}
+// Adding a to do item: tap a category, tap a class (optional), choose the week or lesson, then type it
+function quickAddForm(m) {
+  const q = S.ui.qa = S.ui.qa || { type: 'todo', cls: '', lesson: '' }, c = cls(q.cls);
+  const lessons = c ? (realAll(q.cls) || []).filter(k => keyDate(k) >= m).slice(0, 30) : [];
+  if (q.lesson && !lessons.includes(q.lesson)) q.lesson = '';
+  return `<form class="quickadd" data-form="quick-add" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+    <div class="small" style="font-weight:800;margin-bottom:4px">Add an item</div>
+    <div class="chips">${Object.entries(RTYPES).map(([k, v]) => `<button type="button" class="chip qa-type qt-${k} ${q.type === k ? 'on' : ''}" data-act="qa-type" data-v="${k}">${I(v.i)} ${v.l}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:6px"><button type="button" class="chip ${!q.cls ? 'on' : ''}" data-act="qa-cls" data-v="">No class</button>${(cfg().classes || []).map(x => `<button type="button" class="chip ${q.cls === x.id ? 'on' : ''}" data-act="qa-cls" data-v="${x.id}" style="border-left:6px solid ${x.color}">${esc(x.name)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:6px">${c ? `<select id="qa-lesson" data-chg="qa-lesson"><option value="" ${!q.lesson ? 'selected' : ''}>No particular lesson – choose a week</option>${lessons.map(k => `<option value="${k}" ${q.lesson === k ? 'selected' : ''}>${esc(lessonLabel(k))}</option>`).join('')}</select>` : ''}${!c || !q.lesson ? weekSelect('qa-week', m, S.ui.qaWeek && S.ui.qaWeek !== 'later' && S.ui.qaWeek < m ? m : (S.ui.qaWeek || m)) : `<span class="hint">Shows in that lesson and on the To Do List that week.</span>`}</div>
+    <div class="row" style="margin-top:6px"><input type="text" id="qa-text" class="grow" placeholder="Type the item…" autocomplete="off" enterkeyhint="done"><button type="button" class="btn pri" data-act="quick-add" data-v="${m}" data-keepfocus>${I('plus')} Add</button></div></form>`;
 }
 // Second list: everything planned for coming weeks, grouped by week, plus items with no week yet
 function comingUp(m, f, compact) {
@@ -2149,9 +2163,9 @@ function comingUp(m, f, compact) {
 }
 function renderPrint() {
   const m = targetWeek(), days = [0, 1, 2, 3, 4].map(i => addDays(m, i)), tab = S.ui.ckTab || 'list';
-  const head = `<div class="wkhead"><h1>To Do List</h1><span class="seg"><button class="${tab === 'list' ? 'on' : ''}" data-act="ck-tab" data-v="list">${I('check')} To Do List</button><button class="${tab === 'add' ? 'on' : ''}" data-act="ck-tab" data-v="add">${I('plus')} Add Items</button></span><span class="sp"></span>${offsetSeg()}</div>
+  const head = `<div class="wkhead"><h1>To Do List</h1><span class="sp"></span>${offsetSeg()}</div>
   <p class="muted" style="margin-top:-4px">${esc(weekLabel(m))} · ${fmtRange(days[0], days[4])}</p>`;
-  return head + (tab === 'add' ? checklistAdd(m) + renderWeekItemsPreview(m) : checklistList(m) + stickerBook());
+  return head + checklistList(m);
 }
 function renderWeekItemsPreview(m) {
   const { groups } = printData(m), items = Object.values(groups).flat();
@@ -3056,7 +3070,11 @@ function handleAct(a, v, id, el, key) {
     case 'bday-add': { const who = (($('#bday-who') || {}).value || '').trim(), dd = +(($('#bday-d') || {}).value || 0), mm = ($('#bday-m') || {}).value; if (!who || !dd || dd > 31) { toast('Add a name and day'); break; } updCfg(c => { c.birthdays = [...(c.birthdays || []), { id: nid(), who, md: mm + '-' + pad(dd) }]; }); $('#bday-who').value = ''; $('#bday-d').value = ''; toast('Birthday added'); break; }
     case 'bday-del': updCfg(c => { c.birthdays = (c.birthdays || []).filter(x => x.id !== id); }); break;
     case 'conf-try': confettiBurst(); return 'partial';
-    case 'quick-add': { const inp = $('#qa-text'), x = (inp && inp.value || '').trim(), ty = ($('#qa-type') || {}).value || 'todo'; if (!x) { inp && inp.focus(); break; } S.ui.qaType = ty; const qc = ($('#qa-cls') || {}).value || '', qw = ($('#qa-week') || {}).value || v; S.ui.qaWeek = qw; upd('W_' + qw, w => { w.extras = [...(w.extras || []), { id: nid(), text: x, type: ty, ...(qc ? { cls: qc } : {}) }]; }); inp.value = ''; setTimeout(() => { const i2 = $('#qa-text'); if (i2) i2.focus(); }, 30); toast(qw === v ? 'Added to this week' : 'Added to Coming Up – ' + weekChoiceLabel(v, qw)); break; }
+    case 'qa-type': S.ui.qa = { ...(S.ui.qa || {}), type: v }; break;
+    case 'qa-cls': S.ui.qa = { ...(S.ui.qa || {}), cls: v, lesson: '' }; break;
+    case 'quick-add': { const inp = $('#qa-text'), x = (inp && inp.value || '').trim(), q = S.ui.qa || { type: 'todo' }, ty = q.type || 'todo'; if (!x) { inp && inp.focus(); break; }
+      if (q.cls && q.lesson) { updL(q.lesson, l => { l.res = [...(l.res || []), { id: nid(), text: x, type: ty }]; }); inp.value = ''; toast('Added to ' + lessonLabel(q.lesson)); setTimeout(() => { const i2 = $('#qa-text'); if (i2) i2.focus(); }, 30); break; }
+      const qc = q.cls || '', qw = ($('#qa-week') || {}).value || v; S.ui.qaWeek = qw; upd('W_' + qw, w => { w.extras = [...(w.extras || []), { id: nid(), text: x, type: ty, ...(qc ? { cls: qc } : {}) }]; }); inp.value = ''; setTimeout(() => { const i2 = $('#qa-text'); if (i2) i2.focus(); }, 30); toast(qw === v ? 'Added to this week' : 'Added to Coming Up – ' + weekChoiceLabel(v, qw)); break; }
     case 'copy-open': { const n = (seqDoc(S.ui.topicCls).topics || []).length; S.ui.cp = { ...(S.ui.cp || {}), from: 0, upto: Math.max(0, n - 1) }; S.ui.modal = { type: 'copyto' }; break; }
     case 'copy-one': { const i2 = (seqDoc(S.ui.topicCls).topics || []).findIndex(t => t.id === id); S.ui.cp = { ...(S.ui.cp || {}), from: i2, upto: i2 }; S.ui.modal = { type: 'copyto' }; break; }
     case 'cp-all': S.ui.cp.from = 0; S.ui.cp.upto = Math.max(0, (seqDoc(S.ui.topicCls).topics || []).length - 1); break;
@@ -3455,6 +3473,7 @@ document.addEventListener('change', e => {
     case 'newtopic': if (v.trim()) { const k = el.dataset.key; embedTopic(classOfKey(k), k, v); } break;
     case 'seqstartkey': S.ui.seqStart = v; return 'partial';
     case 'addat': S.ui.addAt = v; return 'partial';
+    case 'qa-lesson': S.ui.qa = { ...(S.ui.qa || {}), lesson: v }; break;
     case 'cpf': S.ui.cp = S.ui.cp || {}; S.ui.cp[f] = ['from', 'upto'].includes(f) ? +v : v; if (f === 'from' && S.ui.cp.upto < +v) S.ui.cp.upto = +v; break;
     case 'confstyle': updCfg(c => { c.theme.confetti = v; }); break;
     case 'duemode': { const p2 = el.dataset.p; S.ui[p2 + 'Due'] = v; const box = el.parentNode; let di = box.querySelector('input[type=date]'); if (v === 'date' && !di) { di = document.createElement('input'); di.type = 'date'; di.id = p2 + '-duedate'; box.appendChild(di); } else if (v !== 'date' && di) di.remove(); return 'partial'; }
@@ -3590,7 +3609,7 @@ document.addEventListener('pointerdown', e => {
 const PLANNER_URL = 'https://claude.ai/artifact/KU9QgvPMBsXD465MuK5tdR';
 // Website version only: the Google OAuth client ID (leave empty for the claude.ai version)
 const GOOGLE_CLIENT_ID = '744170181576-ngotngduq5a2kh882pfi2dbgid03din1.apps.googleusercontent.com';
-const BUILD = '2026-12-08b', WIPE_ON_NEW_BUILD = false;
+const BUILD = '2026-12-08c', WIPE_ON_NEW_BUILD = false;
 function wipeAll() { Object.keys(S.docs).forEach(k => { delete S.docs[k]; Store.save(k); }); try { Object.keys(localStorage).filter(k => k.startsWith('lp_dis_')).forEach(k => localStorage.removeItem(k)); } catch (e) { } }
 function addHeadstart(c) {
   if (c.hs26 || (c.terms || []).some(t => /headstart/i.test(t.name))) { c.hs26 = true; return false; }
