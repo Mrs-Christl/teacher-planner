@@ -175,6 +175,10 @@ h1,h2,h3,.hf{font-family:var(--hfont);font-weight:700;margin:0}
 .chip.qa-type.on .i{color:#fff}.chip.qa-type.on.qt-print{background:#3f57d6;border-color:#3f57d6;color:#fff}.chip.qa-type.on.qt-bring{background:#c46a10;border-color:#c46a10;color:#fff}.chip.qa-type.on.qt-upload{background:#12847a;border-color:#12847a;color:#fff}.chip.qa-type.on.qt-todo{background:#7a4fb5;border-color:#7a4fb5;color:#fff}
 .cuwk{font-weight:800;font-size:.85em;margin:12px 0 2px;padding:4px 8px;border-radius:6px;background:var(--brkbg,var(--paper2))}
 .comingup .list-item{opacity:.92}
+.evline{display:flex;align-items:center;gap:8px;padding:8px 10px;margin:4px 0;border-radius:8px;border:1px solid var(--line);background:var(--card,var(--paper))}
+.evnote{font-size:.72em;font-weight:800;background:#2563eb;color:#fff;padding:2px 8px}
+.evoff .fl{color:var(--ink)!important;opacity:.85!important}
+.ev.evc b{margin-right:3px}
 .ev.asday{background:#c62828;color:#fff;font-weight:800;box-shadow:0 0 0 2px #fff}
 .ev.bday{background:#ff8fab;color:#5a1630}
 .tprog{margin:4px 8px 8px;padding-top:16px}
@@ -643,9 +647,10 @@ const S = {
   ui: { tab: 'planner', week: null, view: 'week', day: 1, panel: true, offset: 0, setSec: 'look', topicCls: null, printFilter: 'all', sheet: null, modal: null },
 };
 // Remember how you like to view things (daily/weekly, open/closed sections) on this device
-const UI_KEEP = ['doneOpen', 'view', 'dayOpen', 'termOpen', 'topicView', 'hwTab', 'ckTab', 'printFilter', 'setSec', 'qaType'];
+const UI_KEEP = ['evOpen', 'doneOpen', 'view', 'dayOpen', 'termOpen', 'topicView', 'hwTab', 'ckTab', 'printFilter', 'setSec', 'qaType'];
 function saveUi() { try { const o = {}; UI_KEEP.forEach(k => { if (S.ui[k] !== undefined) o[k] = S.ui[k]; }); localStorage.setItem('lp_ui', JSON.stringify(o)); } catch (e) { } }
 try { Object.assign(S.ui, JSON.parse(localStorage.getItem('lp_ui') || '{}')); } catch (e) { }
+if (S.ui.setSec === 'events') S.ui.setSec = 'terms';
 const Store = {
   mode: 'connecting', col: null, dirty: new Set(), timers: {}, inflight: {}, again: {}, status: '',
   async init() {
@@ -1015,7 +1020,7 @@ const termOf = d => sortedTerms().find(t => d >= t.start && d <= t.end);
 // A term's first week is Week 0 when it has no class days at all (e.g. only staff / student-free days)
 function autoFirstWeek(t) {
   const tm = mondayOf(t.start); let any = false;
-  for (let i = 0; i < 5; i++) { const d = addDays(tm, i); if (d < t.start || d > t.end) continue; any = true; if (!eventsOn(d).some(e => e.noClasses)) return 1; }
+  for (let i = 0; i < 5; i++) { const d = addDays(tm, i); if (d < t.start || d > t.end) continue; any = true; if (!eventsOn(d).some(isFullOff)) return 1; }
   return any ? 0 : 1;
 }
 function termWeeks() {
@@ -1034,9 +1039,17 @@ function termWeeks() {
 }
 const weekInfo = monday => termWeeks()[monday] || null;
 function eventsOn(d) { return (cfg().events || []).filter(e => e.date && d >= e.date && d <= (e.end || e.date)); }
+// Calendar events: PH = public holiday, NC = no classes, E = event (classes run), O = other (some classes / times)
+const EV_CODES = { PH: ['Public holiday', '#c62828'], NC: ['No classes', '#5f6672'], E: ['Event', '#2563eb'], O: ['Other', '#7c3aed'] };
+const evCode = e => e.code || (e.noClasses ? 'NC' : 'E');
+const evTag = k => '';
+const isFullOff = e => e.noClasses && !(e.classes || []).length && !(e.from || e.to);
+function evInRows(e, rowId) { if (!e.from && !e.to) return true; const ids = cfg().rows.map(r => r.id), i = ids.indexOf(rowId), a = e.from ? ids.indexOf(e.from) : 0, b = e.to ? ids.indexOf(e.to) : ids.length - 1; return i >= Math.min(a, b) && i <= Math.max(a, b); }
+const evAffects = (e, cid, rowId) => (!(e.classes || []).length || e.classes.includes(cid)) && evInRows(e, rowId);
+function evScope(e) { const cl = (e.classes || []).map(id => (cls(id) || {}).name).filter(Boolean), r = e.from || e.to ? `${rowOf(e.from || cfg().rows[0].id).label.replace('Period ', 'P')}${e.to && e.to !== e.from ? '–' + rowOf(e.to).label.replace('Period ', 'P') : ''}` : ''; return [cl.join(', '), r].filter(Boolean).join(' · '); }
 function dayInfo(d) {
   const t = termOf(d), evs = eventsOn(d), wi = weekInfo(mondayOf(d));
-  return { term: t, events: evs, noClass: !t || dow(d) > 5 || evs.some(e => e.noClasses), letter: wi && wi.letter };
+  return { term: t, events: evs, noClass: !t || dow(d) > 5 || evs.some(isFullOff), letter: wi && wi.letter };
 }
 // Period 0 runs only on the fortnight days the teacher picks; on those days Before School is hidden
 const p0On = (letter, day) => ((cfg().p0days || {})[letter] || []).includes(+day);
@@ -1064,10 +1077,12 @@ function slotsOn(d) {
   if (!di.term || dow(d) > 5) return [];
   const base = di.term && di.term.ownTT ? (di.term.tt || {}) : cfg().tt;
   const tt = (base[di.letter] || {})[dow(d)] || {};
+  const part = di.events.filter(x => !isFullOff(x));
   return rowsForDay(di.letter, dow(d)).map(row => {
     const e = tt[row.id] || {};
     const key = d + '_' + row.id;
-    return { row, key, d, c: row.kind === 'lesson' && !di.noClass && cls(e.c) ? e.c : null, special: row.kind === 'lesson' && !di.noClass && SPECIAL[e.c] ? e.c : null, label: e.label || '', r: L(key).room || e.r || '', duty: L(key).duty || '', duties: row.kind !== 'lesson' && !di.noClass ? dutiesFor(di.letter, dow(d), row.id) : [], meets: !di.noClass ? meetingsFor(di.letter, dow(d), row.id) : [], di };
+    const c0 = row.kind === 'lesson' && !di.noClass && cls(e.c) ? e.c : null, off = c0 && part.find(x => x.noClasses && evAffects(x, c0, row.id)), note = c0 && !off && part.find(x => !x.noClasses && ((x.classes || []).length || x.from || x.to) && evAffects(x, c0, row.id));
+    return { row, key, d, c: off ? null : c0, evOff: off ? off.label || EV_CODES[evCode(off)][0] : '', evOffCls: off ? c0 : '', evNote: note ? note.label || 'Event' : '', special: row.kind === 'lesson' && !di.noClass && SPECIAL[e.c] ? e.c : null, label: e.label || '', r: L(key).room || e.r || '', duty: L(key).duty || '', duties: row.kind !== 'lesson' && !di.noClass ? dutiesFor(di.letter, dow(d), row.id) : [], meets: !di.noClass ? meetingsFor(di.letter, dow(d), row.id) : [], di };
   });
 }
 // All lessons per class, in date order, plus topic assignment from each class's sequence
@@ -1078,7 +1093,7 @@ function draftSlots(c, t) {
   const out = [], n = +c.perFn || 0; if (!n) return out;
   for (let m = mondayOf(t.start); m <= t.end; m = addDays(m, 7)) {
     const wi = weekInfo(m); if (!wi) continue;
-    const days = []; for (let i = 0; i < 5; i++) { const d = addDays(m, i); if (d >= t.start && d <= t.end && !eventsOn(d).some(e => e.noClasses)) days.push(d); }
+    const days = []; for (let i = 0; i < 5; i++) { const d = addDays(m, i); if (d >= t.start && d <= t.end && !eventsOn(d).some(isFullOff)) days.push(d); }
     if (!days.length) continue;
     const full = wi.letter === 'A' ? Math.ceil(n / 2) : Math.floor(n / 2), cnt = Math.round(full * days.length / 5);
     for (let j = 0; j < cnt; j++) out.push(days[Math.min(days.length - 1, Math.floor(j * days.length / cnt))] + '_d' + (j + 1));
@@ -1149,6 +1164,19 @@ function doubleInfo(key) {
 function ttOf(c) { const id = S.ui.ttTerm; if (id) { const t = (c.terms || []).find(x => x.id === id && x.ownTT); if (t) return (t.tt = t.tt || { A: {}, B: {} }); } return c.tt; }
 function ttIsDouble(C, wk, d, rowId) { const p = PAIR_ROWS[rowId] || PAIR_NEXT[rowId]; if (!p) return false; const t = ((ttOf(C)[wk] || {})[d] || {}); return !!(t[rowId] && t[rowId].c && cls(t[rowId].c) && t[p] && t[p].c === t[rowId].c); }
 // "Didn't finish": put a "(cont.)" copy of this topic into a later lesson
+// Everything written in a lesson (to do items, homework, notes…) travels with its topic when topics move
+const MOVE_FIELDS = ['res', 'hwSet', 'hwCheck', 'notes', 'assessment', 'reflection', 'outs', 'hwDue', 'title'];
+const hasContent = l => MOVE_FIELDS.some(f => Array.isArray(l[f]) ? l[f].length : l[f] && (typeof l[f] !== 'object' || Object.keys(l[f]).length));
+function takeContent(k) { const l = L(k), out = {}; MOVE_FIELDS.forEach(f => { if (l[f] != null) out[f] = clone(l[f]); }); updL(k, x => MOVE_FIELDS.forEach(f => delete x[f])); return out; }
+function putContent(k, data) { updL(k, l => { for (const f in data) { const v = data[f]; if (Array.isArray(v)) l[f] = [...(l[f] || []), ...v]; else if (v && typeof v === 'object') l[f] = { ...(l[f] || {}), ...v }; else if (typeof v === 'string') l[f] = l[f] && l[f] !== v ? l[f] + '\n' + v : v; } }); }
+function followContent(cid, fn) {
+  const before = { ...((assign().topicAt || {})[cid] || {}) }, r = fn(); if (!r || (r && r.ok === false)) return r;
+  const after = (assign().topicAt || {})[cid] || {}, moves = [];
+  for (const tid in before) { const k0 = before[tid], k1 = after[tid]; if (k1 && k1 !== k0 && hasContent(L(k0))) moves.push([k0, k1]); }
+  const data = moves.map(([k0, k1]) => [k1, takeContent(k0)]);
+  data.forEach(([k1, d]) => putContent(k1, d));
+  return r;
+}
 function carryOver(key, mode) {
   const tp = topicFor(key); if (!tp || tp.own) return false;
   const base = key, cid = classOfKey(key), a = assign(), list = a.seq[cid] || [], start = tp.shared || base, i = list.indexOf(start); if (i < 0) return false;
@@ -1157,7 +1185,8 @@ function carryOver(key, mode) {
   if (mode === 'period') j = list[i + 1] && keyDate(list[i + 1]) === keyDate(key) ? i + 1 : -1;
   if (mode === 'double') j = list.findIndex((k, x) => x > i && keyDate(k) > keyDate(key) && (doubleInfo(k) || {}).first);
   if (j < 0) return false;
-  updSeq(cid, sd => { sd.topics = sd.topics || []; while (sd.topics.length < j) sd.topics.push({ id: nid(), t: '', a: '' }); sd.topics.splice(j, 0, { id: nid(), t: tp.text.replace(/ \(cont\.\)$/, '') + ' (cont.)', a: '' }); });
+  const contId = nid(); S._carryCont = contId;
+  updSeq(cid, sd => { sd.topics = sd.topics || []; while (sd.topics.length < j) sd.topics.push({ id: nid(), t: '', a: '' }); sd.topics.splice(j, 0, { id: contId, t: tp.text.replace(/ \(cont\.\)$/, '') + ' (cont.)', a: '' }); });
   // a carried topic only goes into the first period of a double – the second period keeps its own topic
   if (L(list[j]).dbl) updL(list[j], l => { l.dbl = false; });
   updL(key, l => { l.unfinished = true; });
@@ -1679,7 +1708,7 @@ function renderPlanner() {
     const dl = L(d + '_day'), dHas = dl.notes || (dl.res || []).some(r => r.text) || hasInk(d + '_day');
     g += `<button class="gh ${d === today ? 'today' : ''}" data-act="open" data-v="${d}_day" title="Tap for day notes, to do items or to make this an event day"><div class="dn">${DAYL[dow(d)]}${dHas ? ' <span class="small" style="color:var(--accent)">' + I('note') + '</span>' : ''}</div><div class="small muted">${fmtDM(d)}${di.letter ? ` · Day ${di.letter === 'B' ? dow(d) + 5 : dow(d)}` : ''}</div>
       ${(d === today || (view === 'day' && !shown.includes(today))) ? mascotHTML(d) : ''}
-      ${di.events.map(e => `<span class="ev">${esc(e.label)}</span>`).join(' ')}
+      ${di.events.map(e => `<span class="ev evc" style="background:${EV_CODES[evCode(e)][1]};color:#fff">${evTag(evCode(e)) ? `<b>${evCode(e)}</b> ` : ''}${esc(e.label || EV_CODES[evCode(e)][0])}${evScope(e) ? ` <span style="font-weight:400;opacity:.9">(${esc(evScope(e))})</span>` : ''}</span>`).join(' ')}
       ${bdaysOn(d).map(x => `<span class="ev bday">${I('party')} ${esc(x.who)}</span>`).join(' ')}
       ${(n => n ? `<span class="ev asday">${I('alert')} ${n} assessment${n === 1 ? '' : 's'}</span>` : '')(asmtCountOn(d))}
       ${dayAs.map(a => `<div style="margin-top:4px">${asmtBanner(a)}${a.row && !a.time ? `<span class="small"> ${esc(asmtRowLabel(a.row))}</span>` : ''}</div>`).join('')}
@@ -1797,6 +1826,7 @@ function renderCell(s, row, d, isNow, detail) {
     return `<button class="cell special ${isNow ? 'now' : ''}" data-act="open" data-v="${s.key}"><div class="ch">${I(sp.i)}<span class="nm">${esc(spLabel(s))}</span>${hasInk(s.key) ? I('pen') : ''}${s.r && cfg().showRooms !== false ? `<span class="room">${esc(s.r)}</span>` : ''}</div>
       <div class="cb">${l.notes ? `<div class="ln"><span class="ic">${I('note')}</span><span>${esc(l.notes.slice(0, 80))}</span></div>` : ''}${res.map(r => `<div class="ln res r-${r.type || 'print'} ${r.done ? 'done' : ''}"><span class="ic">${I(RTYPES[r.type || 'print'].i)}</span><span>${esc(r.text)}</span></div>`).join('')}</div></button>`;
   }
+  if (s.evOff) { const oc = cls(s.evOffCls); return `<button class="cell off evoff" data-act="open" data-v="${s.key}"><div class="fl small" style="padding:8px"><strong>${esc(oc ? oc.name : '')}</strong> – no class<br>${I('flag')} ${esc(s.evOff)}</div></button>`; }
   if (!s.c) {
     const has = l.notes || (l.res || []).length || hasInk(s.key);
     if (l.title) return `<button class="cell ${isNow ? 'now' : ''}" data-act="open" data-v="${s.key}" style="background:var(--paper2)"><div class="ch" style="background:var(--accent);color:var(--accentInk)"><span class="nm">${esc(l.title)}</span></div><div class="cb">${(s.meets || []).map(meetLine).join('<br>')}${l.notes ? `<div class="ln"><span class="ic">${I('note')}</span><span>${esc(l.notes.slice(0, 80))}</span></div>` : ''}${resFor(s.key).map(r => `<div class="ln res ${r.done ? 'done' : ''}"><span class="ic">${I(RTYPES[r.type || 'print'].i)}</span><span>${esc(r.text)}</span></div>`).join('')}</div></button>`;
@@ -1817,9 +1847,9 @@ function renderCell(s, row, d, isNow, detail) {
   if (detail && l.notes) lines.push(`<div class="ln"><span class="ic">${I('note')}</span><span>${esc(l.notes)}</span></div>`);
   (l.outs || []).forEach(o => { const n = o.codes.filter(c => !c.done).length; if (n) lines.push(`<div class="ln chk"><span class="ic">${I('alert')}</span><span>${esc(o.title || 'Homework')}: ${n} outstanding</span></div>`); });
   const dk = /^#?f/i.test(tx) || tx === '#fff' || tx === 'white';
-  const isAs = !!(l.assessment || (tp && tp.a));
+  const isAs = !!(l.assessment || (tp && tp.a)), evN = s.evNote ? `<div class="evnote">${I('flag')} ${esc(s.evNote)}</div>` : '';
   return `<button class="cell solid ${isAs ? 'hasas' : ''} ${dk ? 'dkcell' : ''} ${l.cancelled ? 'cancel' : ''} ${isNow ? 'now' : ''}" data-act="open" data-v="${s.key}" style="background-color:${tint};border-color:${mix(c.color, '#000000', .8)};color:${tx}">
-    <div class="ch" style="background:${c.color};color:${tx};border-bottom:1px solid rgba(0,0,0,.1)"><span class="nm">${esc(c.name)}</span>${(l.icons || []).map(x => I(iconName(x))).join('')}${hasInk(s.key) ? I('pen') : ''}${s.r && cfg().showRooms !== false ? `<span class="room">${esc(s.r)}</span>` : ''}</div>
+    ${evN}<div class="ch" style="background:${c.color};color:${tx};border-bottom:1px solid rgba(0,0,0,.1)"><span class="nm">${esc(c.name)}</span>${(l.icons || []).map(x => I(iconName(x))).join('')}${hasInk(s.key) ? I('pen') : ''}${s.r && cfg().showRooms !== false ? `<span class="room">${esc(s.r)}</span>` : ''}</div>
     <div class="cb">${l.cancelled ? `<div class="tp">${I((OFFTYPES[l.cancelType || 'cancel'] || OFFTYPES.cancel).i)} ${esc(offLabel(l))}</div>` : `<div class="tp ${tp ? '' : 'none'}">${tp ? esc(tp.text) : 'No topic yet'}</div>`}
     ${l.assessment || (tp && tp.a) ? `<div class="asbanwrap" style="margin:4px 0"><span class="asban">${I('alert')} <span class="grow">ASSESSMENT: ${esc(l.assessment || tp.a)}</span></span></div>` : ''}
     ${l.unfinished ? `<div class="ln small" style="color:var(--accent)">${I('refresh')} carried over</div>` : ''}
@@ -2547,7 +2577,7 @@ function lessonByLesson(cid, c, a, terms) {
 }
 
 /* ---------- Settings ---------- */
-const SET_SECS = [['look', 'palette', 'Look & Feel'], ['classes', 'cap', 'Classes & Colours'], ['timetable', 'calendar', 'Timetable'], ['bells', 'bell', 'Bell Times'], ['rooms', 'door', 'Rooms'], ['events', 'flag', 'Holidays & Events'], ['birthdays', 'party', 'Birthdays'], ['terms', 'calendar', 'Terms & Rotation'], ['email', 'mail', 'Email Wording'], ['notes', 'note', 'Reflection Notes'], ['data', 'save', 'Backup & New Year']];
+const SET_SECS = [['look', 'palette', 'Look & Feel'], ['classes', 'cap', 'Classes & Colours'], ['timetable', 'calendar', 'Timetable'], ['bells', 'bell', 'Bell Times'], ['rooms', 'door', 'Rooms'], ['birthdays', 'party', 'Birthdays'], ['terms', 'calendar', 'Terms & Rotation'], ['email', 'mail', 'Email Wording'], ['notes', 'note', 'Reflection Notes'], ['data', 'save', 'Backup & New Year']];
 function renderSettings() {
   return `<div class="wkhead"><h1>Settings</h1></div><div class="settings"><nav class="snav">${SET_SECS.map(([k, i, l]) => `<button class="${S.ui.setSec === k ? 'on' : ''}" data-act="setsec" data-v="${k}">${I(i)} ${l}</button>`).join('')}</nav><div>${secHTML(S.ui.setSec)}</div></div>`;
 }
@@ -2647,14 +2677,12 @@ function secHTML(k) {
       <tbody>${rows.map(r => `<tr><th>${esc(r.label)}<span class="rowtime">${fmtTime(r.start)}${r.end ? '–' + fmtTime(r.end) : ''}</span>${r.id === 'hr' ? '<span class="rowtime">Room only</span>' : ''}</th>${[1, 2, 3, 4, 5].map(d => cell(r, d)).join('')}</tr>`).join('')}</tbody></table></div>
       <div class="row" style="margin-top:8px"><button class="btn" data-act="tt-copy" data-v="${wk}">Copy Week ${wk} to Week ${flip(wk)}</button>${!(C.classes || []).length ? '<span class="hint">Add classes first.</span>' : ''}</div></div>`;
     }
-    case 'terms': return termDatesCard() + rotationCard();
+    case 'terms': return termDatesCard() + eventsEditor(C) + rotationCard();
     case 'birthdays': { const bl = [...(C.birthdays || [])].sort((a, b) => (a.md || '') < (b.md || '') ? -1 : 1);
       return `<div class="card"><h2>Birthdays</h2><p class="hint">${I('lock')} Use initials, codes or first names for colleagues only – no full student names. A little cake shows on the day in your planner, and birthdays appear on that week's To Do List.</p>
         <form class="row" data-form="bday-add" style="margin:8px 0"><input type="text" id="bday-who" class="grow" placeholder="Who? e.g. JS (7B), Mrs L" autocomplete="off"><input type="number" id="bday-d" min="1" max="31" placeholder="Day" style="width:80px"><select id="bday-m">${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((mn, i) => `<option value="${pad(i + 1)}">${mn}</option>`).join('')}</select><button type="button" class="btn pri" data-act="bday-add" data-keepfocus>${I('plus')} Add</button></form>
         ${bl.map(x => `<div class="row" style="margin:4px 0;border-bottom:1px solid var(--line);padding:4px 0"><span>${I('party')}</span><strong class="grow">${esc(x.who)}</strong><span class="small">${+x.md.slice(3)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+x.md.slice(0, 2) - 1]}</span><button class="x" data-act="bday-del" data-id="${x.id}">${I('x')}</button></div>`).join('') || '<p class="muted small">No birthdays added yet.</p>'}</div>`; }
-    case 'events': return `<div class="card"><h2>Holidays & Events</h2><p class="hint">Days marked “no classes” cancel that day's lessons, and your topics move along automatically.</p>
-      ${(() => { const ev = C.events || [], dated = ev.filter(e => e.date).sort((a, b) => a.date < b.date ? -1 : 1), undated = ev.filter(e => !e.date); return [...dated, ...undated]; })().map(e => { const multi = e.multi || (e.end && e.end !== e.date); return `<div class="row evrow" style="margin:5px 0;padding:6px 0;border-bottom:1px dashed var(--line)"><input type="date" value="${e.date || ''}" title="Date" data-chg="evf" data-id="${e.id}" data-f="date">${multi ? `<span class="small muted">to</span><input type="date" value="${e.end || ''}" min="${e.date || ''}" title="Last day" data-chg="evf" data-id="${e.id}" data-f="end">` : ''}<label class="chk small"><input type="checkbox" data-act="ev-multi" data-id="${e.id}" ${multi ? 'checked' : ''}> Runs for several days</label><input type="text" class="grow" style="min-width:220px" value="${esc(e.label)}" placeholder="Event name, e.g. Swimming carnival" data-in="evf" data-id="${e.id}" data-f="label"><select data-chg="evf" data-id="${e.id}" data-f="type">${Object.entries(EVTYPES).map(([k2, v]) => `<option value="${k2}" ${e.type === k2 ? 'selected' : ''}>${v}</option>`).join('')}</select><label class="chk small"><input type="checkbox" data-act="ev-noclass" data-id="${e.id}" ${e.noClasses ? 'checked' : ''}> No classes</label><button class="x" data-act="ev-del" data-id="${e.id}" aria-label="Delete">${I('x')}</button></div>`; }).join('')}
-      <button class="btn" data-act="ev-add">${I('plus')} Add event</button></div>`;
+    case 'events': return eventsEditor(C);
     case 'email': {
       const e = C.email;
       return `<div class="card"><h2>Homework Email Wording</h2><p class="hint">You can use {class}, {due} (the due date), {range} (dates), {week} and {name} – they fill in automatically. Homework is listed as dot points after the opening line.</p>
@@ -2713,6 +2741,43 @@ function clsListHTML() {
     <div class="row" style="margin-top:6px"><span class="small muted">Colour:</span>${pal.map(x => `<button class="sw ${c.color.toLowerCase() === x.toLowerCase() ? 'on' : ''}" style="background:${x}" data-act="cls-sw" data-id="${c.id}" data-v="${x}" aria-label="Colour"></button>`).join('')}<span class="small muted">or any colour:</span><input type="color" value="${c.color}" data-chg="clscolor" data-id="${c.id}"></div></div>`).join('');
 }
 function roomListHTML() { const C = cfg(); return (C.rooms || []).map(r => `<span class="chip">${I('door')} ${esc(r)} <button class="x" data-act="room-del" data-v="${esc(r)}" aria-label="Remove">${I('x')}</button></span>`).join('') || '<span class="muted">No rooms yet.</span>'; }
+// Public holidays, no-class days and events: which classes, which times, and whether classes are cancelled
+function eventsEditor(C) {
+  const f = S.ui.evf = S.ui.evf || { code: 'PH', classes: [], when: 'all', noClasses: true };
+  const rows = cfg().rows, rowSel = (id, fld, val) => `<select id="${id}" data-chg="evff" data-f="${fld}">${rows.map(r => `<option value="${r.id}" ${val === r.id ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>`;
+  const typeBtns = (cur, act, extra = '') => Object.entries(EV_CODES).map(([k2, [l2, col]]) => `<button type="button" class="chip ${cur === k2 ? 'on' : ''}" style="${cur === k2 ? `background:${col};border-color:${col};color:#fff` : `border-left:6px solid ${col}`}" data-act="${act}" data-v="${k2}" ${extra}>${l2}</button>`).join('');
+  const clsBtns = (sel, act, extra = '') => `<button type="button" class="chip ${!(sel || []).length ? 'on' : ''}" data-act="${act}" data-v="" ${extra}>All classes</button>` + (cfg().classes || []).map(c => `<button type="button" class="chip ${(sel || []).includes(c.id) ? 'on' : ''}" data-act="${act}" data-v="${c.id}" ${extra} style="border-left:6px solid ${c.color}">${esc(c.name)}</button>`).join('');
+  // left: add form (laid out like adding a To Do item)
+  const add = `<div class="card"><h2>Add a Date</h2><p class="hint">Public holidays, days with no classes, and events. Lessons that are cancelled are skipped and your topics move along.</p>
+    <form data-form="evf-add">
+      <div class="chips">${typeBtns(f.code, 'evf-code')}</div>
+      <div class="chips" style="margin-top:6px">${clsBtns(f.classes, 'evf-cls')}</div>
+      <div class="row" style="margin-top:8px"><input type="date" id="evf-date" value="${f.date || ''}" data-chg="evff" data-f="date">${f.multi ? `<span class="small muted">to</span><input type="date" id="evf-end" value="${f.end || ''}" data-chg="evff" data-f="end">` : ''}<label class="chk small"><input type="checkbox" data-act="evf-multi" ${f.multi ? 'checked' : ''}> Several days</label></div>
+      <div class="row" style="margin-top:6px"><span class="seg"><button type="button" class="${f.when !== 'some' ? 'on' : ''}" data-act="evf-when" data-v="all">All day</button><button type="button" class="${f.when === 'some' ? 'on' : ''}" data-act="evf-when" data-v="some">Part of the day</button></span>
+        ${f.when === 'some' ? `${rowSel('evf-from', 'from', f.from || (rows.find(r => r.kind === 'lesson') || rows[0]).id)}<span class="small muted">to</span>${rowSel('evf-to', 'to', f.to || f.from || (rows.find(r => r.kind === 'lesson') || rows[0]).id)}` : ''}</div>
+      <label class="chk" style="display:flex;margin-top:6px"><input type="checkbox" data-act="evf-nc" ${f.noClasses ? 'checked' : ''}> No classes ${(f.classes || []).length || f.when === 'some' ? 'for these classes at these times' : 'on this day'}</label>
+      <div class="row" style="margin-top:8px"><input type="text" id="evf-label" class="grow" placeholder="Name, e.g. King's Birthday, Athletics carnival" autocomplete="off" enterkeyhint="done"><button type="button" class="btn pri" data-act="evf-add" data-keepfocus>${I('plus')} Add</button></div>
+    </form></div>`;
+  // right: overview grouped by term (open/close like the topic overview)
+  const ev = (C.events || []).filter(e => e.date).sort((a, b) => a.date < b.date ? -1 : 1), terms = sortedTerms(), groups = [];
+  terms.forEach(t => { const items = ev.filter(e => e.date >= addDays(t.start, -7) && e.date <= addDays(t.end, 7)); if (items.length) groups.push([t.name, t.id, items]); });
+  const inAny = new Set(groups.flatMap(g => g[2].map(e => e.id))), rest = ev.filter(e => !inAny.has(e.id)); if (rest.length) groups.push(['Other dates', '_other', rest]);
+  const undated = (C.events || []).filter(e => !e.date);
+  const row = e => { const code = evCode(e), editing = S.ui.evEdit === e.id, multi = e.end && e.end !== e.date;
+    if (editing) { const part = e.from || e.to;
+      return `<div class="clsrow" style="border-left:6px solid ${EV_CODES[code][1]};background:var(--card,var(--paper))">
+        <div class="chips">${typeBtns(code, 'ev-code', `data-id="${e.id}"`)}</div>
+        <div class="chips" style="margin-top:6px">${clsBtns(e.classes, 'ev-cls', `data-id="${e.id}"`)}</div>
+        <div class="row" style="margin-top:6px"><input type="text" class="grow" value="${esc(e.label || '')}" placeholder="Name" data-in="evf" data-id="${e.id}" data-f="label"><input type="date" value="${e.date || ''}" data-chg="evf" data-id="${e.id}" data-f="date">${multi || e.multi ? `<span class="small muted">to</span><input type="date" value="${e.end || ''}" data-chg="evf" data-id="${e.id}" data-f="end">` : ''}<label class="chk small"><input type="checkbox" data-act="ev-multi" data-id="${e.id}" ${multi || e.multi ? 'checked' : ''}> Several days</label></div>
+        <div class="row" style="margin-top:6px"><span class="seg"><button type="button" class="${!part ? 'on' : ''}" data-act="ev-when" data-id="${e.id}" data-v="all">All day</button><button type="button" class="${part ? 'on' : ''}" data-act="ev-when" data-id="${e.id}" data-v="some">Part of the day</button></span>${part ? `<select data-chg="evf" data-id="${e.id}" data-f="from">${rows.map(r => `<option value="${r.id}" ${e.from === r.id ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select><span class="small muted">to</span><select data-chg="evf" data-id="${e.id}" data-f="to">${rows.map(r => `<option value="${r.id}" ${(e.to || e.from) === r.id ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>` : ''}</div>
+        <label class="chk" style="display:flex;margin-top:6px"><input type="checkbox" data-act="ev-noclass2" data-id="${e.id}" ${e.noClasses ? 'checked' : ''}> No classes</label>
+        <div class="row" style="margin-top:6px"><span class="grow"></span><button class="btn sm pri" data-act="ev-done">Done</button></div></div>`; }
+    return `<div class="seq-row evline" style="border-left:6px solid ${EV_CODES[code][1]}"><span class="grow"><strong>${esc(e.label || EV_CODES[code][0])}</strong><span class="small muted"> · ${EV_CODES[code][0]}${e.noClasses && code !== 'PH' && code !== 'NC' ? ' · no classes' : !e.noClasses && (code === 'PH' || code === 'NC') ? ' · classes run' : ''}${evScope(e) ? ' · ' + esc(evScope(e)) : ''}</span></span><span class="small" style="white-space:nowrap">${fmtD(e.date)}${multi ? ' – ' + fmtD(e.end) : ''}</span><button class="x" data-act="ev-edit" data-id="${e.id}" title="Edit">${I('edit')}</button><button class="x" data-act="ev-del" data-id="${e.id}" title="Delete">${I('x')}</button></div>`; };
+  const list = `<div class="card"><div class="row"><h2 class="grow">Your Dates</h2><span class="small muted">${ev.length} date${ev.length === 1 ? '' : 's'}</span></div>
+    ${groups.map(([nm, gid, items]) => { const op = (S.ui.evOpen || {})[gid] !== undefined ? S.ui.evOpen[gid] : items.some(e => (e.end || e.date) >= todayIso()); return `<div class="termgrp"><button class="termhead" data-act="ev-grp" data-v="${gid}">${I(op ? 'down' : 'right')} ${esc(nm)} <span class="cnt">${items.length}</span></button>${op ? items.map(row).join('') : ''}</div>`; }).join('') || '<p class="muted small">No dates added yet.</p>'}
+    ${undated.length ? `<div class="small" style="font-weight:800;margin-top:8px">Not finished (no date yet)</div>${undated.map(e => S.ui.evEdit === e.id ? row(e) : `<div class="seq-row evline"><span class="grow">${esc(e.label || 'Untitled')}</span><button class="x" data-act="ev-edit" data-id="${e.id}">${I('edit')}</button><button class="x" data-act="ev-del" data-id="${e.id}">${I('x')}</button></div>`).join('')}` : ''}</div>`;
+  return `<div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start">${add}${list}</div>`;
+}
 function termDatesCard(noPresets) {
   const C = cfg(), sk = t => t.start || (t.top ? '0' : '9'), terms = [...(C.terms || [])].sort((a, b) => sk(a) < sk(b) ? -1 : 1), tw = termWeeks(), first = sortedTerms()[0];
   return `<div class="card"><h2>Term Dates</h2>
@@ -2720,7 +2785,7 @@ function termDatesCard(noPresets) {
     ${terms.map(t => { const l = t.start && tw[mondayOf(t.start)] ? tw[mondayOf(t.start)].letter : ''; return `<div class="row" style="margin:6px 0"><input type="text" value="${esc(t.name)}" data-in="termf" data-id="${t.id}" data-f="name" style="width:140px"><span class="small muted">starts</span><input type="date" value="${t.start || ''}" data-chg="termf" data-id="${t.id}" data-f="start"><span class="small muted">ends</span><input type="date" value="${t.end || ''}" data-chg="termf" data-id="${t.id}" data-f="end">${l ? `<span class="small muted">Week</span><span class="ab ${l}">${l}</span>` : ''}<label class="chk small"><input type="checkbox" data-act="term-owntt" data-id="${t.id}" ${t.ownTT ? 'checked' : ''}> Own timetable</label><button class="x" data-act="term-del" data-id="${t.id}" aria-label="Delete term">${I('x')}</button></div>`; }).join('')}
     <div class="row">${first ? `<button class="btn" data-act="term-add-before">${I('plus')} Add a term before ${esc(first.name)}</button>` : ''}<button class="btn" data-act="term-add">${I('plus')} Add a term at the end</button></div>
     <p class="hint">Adding an earlier term (e.g. Headstart) keeps the Week A/B pattern of your existing terms the same.</p>
-    <p class="hint">Check your school's own student-free days and add them under Holidays & events.</p></div>`;
+    <p class="hint">Add public holidays, student-free days and events in the box below.</p></div>`;
 }
 function rotationCard() {
   const C = cfg(), terms = sortedTerms(), tw = termWeeks();
@@ -3011,10 +3076,12 @@ function handleAct(a, v, id, el, key) {
     case 'search-go': S.ui.modal = null; S.ui.tab = 'planner'; S.ui.week = mondayOf(keyDate(v)); S.ui.sheet = v; render(); break;
     // lesson editing
     case 'carry-open': S.ui.carryOpen = S.ui.carryOpen === key ? null : key; break;
-    case 'carry': { const ok = carryOver(v, el.dataset.t); S.ui.carryOpen = null; toast(ok ? 'Carried over – later topics have moved along' : 'No later lesson found for that option'); break; }
+    case 'carry': { const cid2 = classOfKey(v), ok = followContent(cid2, () => carryOver(v, el.dataset.t));
+      if (ok) { const tk = ((assign().topicAt || {})[cid2] || {})[S._carryCont]; if (tk && tk !== v && hasContent(L(v))) putContent(tk, takeContent(v)); }
+      S.ui.carryOpen = null; toast(ok ? 'Carried over – this lesson’s to do items, homework and notes moved with it' : 'No later lesson found for that option'); break; }
     case 'move-back': {
       const prevTp = (() => { const tp = topicFor(v), cid = classOfKey(v), list = assign().seq[cid] || [], i = list.indexOf(tp && (tp.shared || v)); return i > 0 ? ((seqDoc(cid).topics || [])[i - 1] || {}).t : ''; })();
-      const go = () => { const r = moveBack(v); S.ui.carryOpen = null; toast(r.ok ? 'Moved back – later topics have shifted back one lesson' : (r.msg || "Couldn't move this lesson back")); };
+      const go = () => { const r = followContent(classOfKey(v), () => moveBack(v)); S.ui.carryOpen = null; toast(r.ok ? 'Moved back – later topics have shifted back one lesson' : (r.msg || "Couldn't move this lesson back")); };
       if (prevTp && !/\(cont\.\)$/.test(prevTp)) confirmBox('Move this lesson back?', `The previous lesson's topic “${prevTp}” will be replaced, and everything after it shifts back one lesson. You can undo this.`, 'Move Back', go);
       else go();
       break;
@@ -3023,8 +3090,8 @@ function handleAct(a, v, id, el, key) {
       const k = v, cid = classOfKey(k), tp = topicFor(k), c = cls(cid) || {};
       confirmBox('Delete this lesson?', `This removes the lesson${tp ? ` “${tp.text}”` : ''} and everything written in it (topic, homework, notes, reflection, items) from the planner and from ${c.name || 'the class'} in Classes. The ${c.name || 'class'} still shows here, and the next topics move back to fill this lesson.${linkedWith(cid).length ? ' Linked classes are not changed.' : ''} You can undo this.`, 'Delete Lesson', () => {
         if (tp && tp.shared) updL(tp.shared, l => { l.dbl = false; });
-        else if (tp && !tp.own && tp.id) updSeq(cid, sd => { sd.topics = sd.topics.filter(t => t.id !== tp.id); });
         upd('L_' + k, l => { Object.keys(l).forEach(x => delete l[x]); });
+        if (tp && !tp.own && tp.id && !tp.shared) followContent(cid, () => { updSeq(cid, sd => { sd.topics = sd.topics.filter(t => t.id !== tp.id); }); return true; });
         S.ui.carryOpen = null; toast('Lesson deleted – the next topics have moved back');
       });
       break;
@@ -3109,6 +3176,26 @@ function handleAct(a, v, id, el, key) {
       if (moved.length) upd('W_' + m2, w => { w.extras = [...(w.extras || []), ...moved]; }); toast(`Moved ${moved.length} item${moved.length === 1 ? '' : 's'} to this week`); break; }
     case 'ck-tick-over': confirmBox('Tick off all overdue items?', 'Everything in Overdue will be marked as done. You can undo this.', 'Tick All Off', () => { const { carried } = printData(targetWeek(), 'all'); carried.filter(x => !x.r.done).forEach(it => { const fx = x => { if (x.id === it.r.id) x.done = true; }; if (it.kind === 'ext') upd('W_' + it.wk, w => (w.extras || []).forEach(fx)); else if (String(it.r.id).startsWith('tb_')) updL(it.key, l => { l.tbDone = { ...(l.tbDone || {}), [it.r.id.slice(3)]: true }; }); else updL(it.key, l => (l.res || []).forEach(fx)); }); }); break;
     case 'add-bring': { const k2 = el.dataset.key, inp = document.getElementById('add-bring-' + k2), xs = splitItems(inp && inp.value); if (!xs.length) { inp && inp.focus(); break; } updL(k2, l => { l.res = [...(l.res || []), ...xs.map(x => ({ id: nid(), text: x, type: 'bring' }))]; }); inp.value = ''; toast(xs.length > 1 ? `${xs.length} items added` : 'Added to What to Bring'); break; }
+    case 'evf-code': S.ui.evf.code = v; S.ui.evf.noClasses = v === 'PH' || v === 'NC' ? true : v === 'E' ? false : S.ui.evf.noClasses; break;
+    case 'evf-cls': { const f2 = S.ui.evf; if (!v) f2.classes = []; else { const s2 = new Set(f2.classes || []); s2.has(v) ? s2.delete(v) : s2.add(v); f2.classes = [...s2]; } break; }
+    case 'evf-multi': S.ui.evf.multi = !S.ui.evf.multi; break;
+    case 'evf-when': S.ui.evf.when = v; break;
+    case 'evf-nc': S.ui.evf.noClasses = !S.ui.evf.noClasses; break;
+    case 'evf-add': { const f2 = S.ui.evf, lbl = (($('#evf-label') || {}).value || '').trim(), d0 = ($('#evf-date') || {}).value || f2.date || '';
+      if (!d0) { toast('Choose a date'); const x = $('#evf-date'); if (x) x.focus(); break; }
+      const end = f2.multi ? (($('#evf-end') || {}).value || f2.end || '') : '', some = f2.when === 'some';
+      const rec = { id: nid(), date: d0, end: end && end > d0 ? end : '', label: lbl, type: 'event', code: f2.code, noClasses: !!f2.noClasses, classes: [...(f2.classes || [])], ...(some ? { from: ($('#evf-from') || {}).value || f2.from, to: ($('#evf-to') || {}).value || f2.to || f2.from, partOpen: true } : {}) };
+      updCfg(c => { c.events = [...(c.events || []), rec]; });
+      if ($('#evf-label')) $('#evf-label').value = '';
+      S.ui.evf = { code: f2.code, classes: [], when: 'all', noClasses: f2.code === 'PH' || f2.code === 'NC' }; toast('Added ' + (lbl || EV_CODES[f2.code][0]) + ' – ' + fmtD(d0)); break; }
+    case 'ev-edit': S.ui.evEdit = S.ui.evEdit === id ? null : id; break;
+    case 'ev-done': S.ui.evEdit = null; break;
+    case 'ev-grp': { S.ui.evOpen = S.ui.evOpen || {}; const cur = S.ui.evOpen[v]; S.ui.evOpen[v] = cur === undefined ? !document.querySelector(`[data-act=ev-grp][data-v="${v}"]`).nextElementSibling : !cur; break; }
+    case 'ev-add2': { const nidv = nid(); updCfg(c => { c.events = c.events || []; c.events.push({ id: nidv, date: '', end: '', label: '', type: 'event', code: v, noClasses: v === 'PH' || v === 'NC', classes: [] }); }); setTimeout(() => { const x = document.querySelector(`input[data-f="label"][data-id="${nidv}"]`); if (x) { x.scrollIntoView({ block: 'center' }); x.focus(); } }, 60); break; }
+    case 'ev-code': updCfg(c => { const e = c.events.find(x => x.id === id); if (e) { e.code = v; e.noClasses = v === 'PH' || v === 'NC' ? true : v === 'E' ? false : e.noClasses; } }); break;
+    case 'ev-cls': updCfg(c => { const e = c.events.find(x => x.id === id); if (!e) return; if (!v) e.classes = []; else { const s2 = new Set(e.classes || []); s2.has(v) ? s2.delete(v) : s2.add(v); e.classes = [...s2]; } }); break;
+    case 'ev-when': updCfg(c => { const e = c.events.find(x => x.id === id); if (!e) return; if (v === 'all') { delete e.from; delete e.to; delete e.partOpen; } else { e.partOpen = true; e.from = e.from || (cfg().rows.find(r => r.kind === 'lesson') || cfg().rows[0]).id; e.to = e.to || e.from; } }); break;
+    case 'ev-noclass2': updCfg(c => { const e = c.events.find(x => x.id === id); if (e) e.noClasses = !e.noClasses; }); break;
     case 'tb-del': forGroup(S.ui.topicCls, sd => { const t = sd.topics.find(x => x.id === id); if (!t) return; const b = bringsOf(t); b.splice(+v || 0, 1); if (b.length) t.bring = b; else delete t.bring; }); break;
     case 'list-del': listUpd(key, el.dataset.list, id, (it, l) => { l[el.dataset.list] = l[el.dataset.list].filter(x => x.id !== id); }); break;
     case 'res-toggle': if (id.startsWith('tb_')) updL(el.dataset.key, l => { l.tbDone = l.tbDone || {}; l.tbDone[id.slice(3)] = !l.tbDone[id.slice(3)]; }); else listUpd(el.dataset.key, 'res', id, it => { it.done = !it.done; }); checkConfetti(); break;
@@ -3473,6 +3560,7 @@ document.addEventListener('change', e => {
     case 'newtopic': if (v.trim()) { const k = el.dataset.key; embedTopic(classOfKey(k), k, v); } break;
     case 'seqstartkey': S.ui.seqStart = v; return 'partial';
     case 'addat': S.ui.addAt = v; return 'partial';
+    case 'evff': S.ui.evf = S.ui.evf || {}; S.ui.evf[f] = v; return f === 'date' || f === 'end' || f === 'from' || f === 'to' ? 'partial' : undefined;
     case 'qa-lesson': S.ui.qa = { ...(S.ui.qa || {}), lesson: v }; break;
     case 'cpf': S.ui.cp = S.ui.cp || {}; S.ui.cp[f] = ['from', 'upto'].includes(f) ? +v : v; if (f === 'from' && S.ui.cp.upto < +v) S.ui.cp.upto = +v; break;
     case 'confstyle': updCfg(c => { c.theme.confetti = v; }); break;
@@ -3544,10 +3632,22 @@ document.addEventListener('mousedown', e => { if (e.target.closest && e.target.c
 // Enter in any text box inside an "add" form presses its Add button (works even when the form has several boxes)
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
-  const el = e.target; if (el.tagName !== 'INPUT') return;
+  const el = e.target; if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA') return;
+  if (el.tagName === 'TEXTAREA' && e.shiftKey) return; // Shift+Enter = new line
+  if (el.tagName === 'INPUT' && /^(checkbox|radio|range|file|button)$/.test(el.type)) return;
   const f = el.closest && el.closest('form[data-form]'); if (!f) return;
   e.preventDefault();
-  const btn = f.querySelector(`[data-act="${f.dataset.form}"]`); if (btn) btn.click();
+  const btn = f.querySelector(`[data-act="${f.dataset.form}"]`) || f.querySelector('.btn.pri[data-act]') || f.querySelector('button[data-act]'); if (btn) btn.click();
+});
+// Tab / Shift+Tab jumps between typing boxes (skipping buttons) in whatever is open
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const scope = (S.ui.modal && document.getElementById('modal')) || (S.ui.sheet && document.getElementById('sheet')) || document.getElementById('main') || document.body;
+  const list = [...scope.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([disabled]),textarea:not([disabled]),select:not([disabled])')].filter(x => x.offsetParent !== null);
+  if (!list.length) return;
+  const i = list.indexOf(document.activeElement); e.preventDefault();
+  const n = i < 0 ? (e.shiftKey ? list.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + list.length) % list.length;
+  list[n].focus(); if (list[n].select && list[n].tagName === 'INPUT' && list[n].type === 'text') { try { list[n].setSelectionRange(list[n].value.length, list[n].value.length); } catch (er) { } }
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
@@ -3609,7 +3709,7 @@ document.addEventListener('pointerdown', e => {
 const PLANNER_URL = 'https://claude.ai/artifact/KU9QgvPMBsXD465MuK5tdR';
 // Website version only: the Google OAuth client ID (leave empty for the claude.ai version)
 const GOOGLE_CLIENT_ID = '744170181576-ngotngduq5a2kh882pfi2dbgid03din1.apps.googleusercontent.com';
-const BUILD = '2026-12-08c', WIPE_ON_NEW_BUILD = false;
+const BUILD = '2026-12-08e', WIPE_ON_NEW_BUILD = false;
 function wipeAll() { Object.keys(S.docs).forEach(k => { delete S.docs[k]; Store.save(k); }); try { Object.keys(localStorage).filter(k => k.startsWith('lp_dis_')).forEach(k => localStorage.removeItem(k)); } catch (e) { } }
 function addHeadstart(c) {
   if (c.hs26 || (c.terms || []).some(t => /headstart/i.test(t.name))) { c.hs26 = true; return false; }
